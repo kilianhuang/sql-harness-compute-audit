@@ -1420,7 +1420,7 @@
     }
   ],
   "exp4_spider1_paired_true_gp1_rep1_sql": {
-    "note": "Corrected from final_sql (GP2) to rep1_sql (true GP1) per Codex audit.",
+    "note": "Regenerated directly from rescore_c1_all_official.py --keep-distinct false using rep1_sql (true GP1).",
     "n": 400,
     "gp1_old_rep1": 319,
     "fl_old": 299,

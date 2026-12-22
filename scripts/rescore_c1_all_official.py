@@ -42,6 +42,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import types
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -141,7 +142,7 @@ def _score_one_child(q_out: mp.Queue, dom: str, uid: str, sql: str) -> None:
                     temp_dir=td,
                     result_csv_dir=None,
                     timeout=60,
-                    sqlite_base_dir=str(_STATE["sp2_sqlite_dir"]),
+                    sqlite_base_dir=_STATE["sp2_sqlite_dir"],
                 )
                 sc = int(float(ev.get("score", 0)) > 0.5)
                 err = str(ev.get("error") or "ok")[:80]
@@ -172,6 +173,7 @@ def parse_args() -> argparse.Namespace:
         help="Optional comma-separated domain subset (default: all domains across all 16 caches).",
     )
     ap.add_argument("--workers", type=int, default=14, help="Fork-isolated worker processes (default: 14).")
+    ap.add_argument("--uid-filter", default="", help="Optional comma-separated UID subset for smoke testing (writes no canonical output).")
     return ap.parse_args()
 
 
@@ -179,6 +181,7 @@ def main() -> None:
     args = parse_args()
     keep_distinct = args.keep_distinct == "true"
     dom_filter = {d.strip() for d in args.domains.split(",") if d.strip()}
+    uid_filter = {u.strip() for u in args.uid_filter.split(",") if u.strip()}
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
     official_dir = Path(os.environ.get("C1_OFFICIAL_EVAL_DIR", str(ROOT.parent / "official_evaluators")))
@@ -195,6 +198,16 @@ def main() -> None:
     import exec_eval as spider_off  # type: ignore
     import postprocessing as e24_post  # type: ignore
     import scoring_utils as e24_score  # type: ignore
+    # Upstream Spider2 evaluate.py imports google.cloud.bigquery even for local SQLite;
+    # provide minimal no-op stubs only when the optional cloud SDK is absent.
+    for _mod_name in ("google", "google.cloud", "google.cloud.bigquery", "snowflake", "snowflake.connector"):
+        if _mod_name not in sys.modules:
+            _stub = types.ModuleType(_mod_name)
+            sys.modules[_mod_name] = _stub
+    if not hasattr(sys.modules["google.cloud"], "bigquery"):
+        sys.modules["google.cloud"].bigquery = sys.modules["google.cloud.bigquery"]  # type: ignore[attr-defined]
+    if not hasattr(sys.modules["snowflake"], "connector"):
+        sys.modules["snowflake"].connector = sys.modules["snowflake.connector"]  # type: ignore[attr-defined]
     import evaluate as sp2_eval  # type: ignore
 
     sp2_gold_dir = sp2_dir / "evaluation_suite" / "gold"
@@ -248,6 +261,8 @@ def main() -> None:
             uid = str(r.get("uid") or "")
             if dom_filter and dom not in dom_filter:
                 continue
+            if uid_filter and uid not in uid_filter:
+                continue
             for col in ("final_sql", "rep1_sql", "fallback_sql", "raw_final_sql", "k0_sql"):
                 s = (r.get(col) or "").strip()
                 if dom and uid and s:
@@ -298,9 +313,64 @@ def main() -> None:
         if active:
             time.sleep(0.015)
 
+    if uid_filter:
+        n_pos = sum(1 for v in score_map.values() if int(v["score"]) == 1)
+        print(f"[SMOKE OK] uid_filter={sorted(uid_filter)} scored={len(score_map)} positive={n_pos}", flush=True)
+        for k, v in sorted(score_map.items())[:6]:
+            print(f"  {k}: {v}", flush=True)
+        return
+
     if not keep_distinct:
         out_map = RESULTS_DIR / "c1_sp1_keep_distinct_false_score_map.json"
         out_map.write_text(json.dumps(score_map), encoding="utf-8")
+        # Also regenerate exp4_spider1_paired_true_gp1_rep1_sql consumed by build_c1_tables_and_figures.py
+        fl_rows = {
+            (r["model"], r["uid"]): r
+            for r in file_rows.get("exp4_free_loop_k2.jsonl", [])
+            if r.get("domain") == "spider1_test_unseen" and "Astra" not in str(r.get("model", ""))
+        }
+        gp_rows = {
+            (r["model"], r["uid"]): r
+            for r in file_rows.get("exp4_gate_probe.jsonl", [])
+            if r.get("domain") == "spider1_test_unseen" and "Astra" not in str(r.get("model", ""))
+        }
+        shared = sorted(set(fl_rows) & set(gp_rows))
+        if shared:
+            gp1_off = fl_off = gp1_old = fl_old = wins = losses = 0
+            for mk in shared:
+                rf, rg = fl_rows[mk], gp_rows[mk]
+                s_fl = (rf.get("final_sql") or "").strip()
+                s_gp = (rg.get("rep1_sql") or rg.get("final_sql") or "").strip()
+                of = int(score_map.get(_key("spider1_test_unseen", mk[1], s_fl), {"score": 0})["score"])
+                og = int(score_map.get(_key("spider1_test_unseen", mk[1], s_gp), {"score": 0})["score"])
+                fl_off += of
+                gp1_off += og
+                fl_old += int(rf.get("score", 0))
+                gp1_old += int(rg.get("rep1_score", rg.get("score", 0)))
+                if og == 1 and of == 0:
+                    wins += 1
+                elif og == 0 and of == 1:
+                    losses += 1
+            sens_p = RESULTS_DIR / "c1_sp1_keep_distinct_false_sensitivity.json"
+            existing = json.loads(sens_p.read_text(encoding="utf-8")) if sens_p.exists() else {}
+            existing["exp4_spider1_paired_true_gp1_rep1_sql"] = {
+                "note": "Regenerated directly from rescore_c1_all_official.py --keep-distinct false using rep1_sql (true GP1).",
+                "n": len(shared),
+                "gp1_old_rep1": gp1_old,
+                "fl_old": fl_old,
+                "delta_old_pp": round(100.0 * (gp1_old - fl_old) / len(shared), 2),
+                "gp1_official_rep1": gp1_off,
+                "fl_official": fl_off,
+                "delta_official_pp": round(100.0 * (gp1_off - fl_off) / len(shared), 2),
+                "official_wins": wins,
+                "official_losses": losses,
+            }
+            sens_p.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+            print(
+                f"[DONE] Updated {sens_p.name}: GP1={gp1_off}/{len(shared)} vs FL={fl_off}/{len(shared)} "
+                f"({existing['exp4_spider1_paired_true_gp1_rep1_sql']['delta_official_pp']:+.2f} pp, {wins}W/{losses}L)",
+                flush=True,
+            )
         print(f"[DONE] Saved CLI-default keep_distinct=False score map -> {out_map} ({len(score_map)} entries)", flush=True)
         return
 
@@ -315,6 +385,8 @@ def main() -> None:
             dom = str(r.get("domain") or "")
             uid = str(r.get("uid") or "")
             if dom_filter and dom not in dom_filter:
+                continue
+            if uid_filter and uid not in uid_filter:
                 continue
             old_sc = int(r.get("score", 0))
             fsql = (r.get("final_sql") or "").strip()
