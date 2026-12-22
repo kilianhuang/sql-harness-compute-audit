@@ -1,0 +1,70 @@
+{
+  "schema_version": "exp5_preregistration_protocol_v1",
+  "frozen_utc": "2026-12-18T06:52:58.937866+00:00",
+  "manifest_file": "data/exp5_natural_manifest.json",
+  "manifest_sha256": "3d245fab8787626e403f001c24d4726dc97edb3a42d2aed7f32d298aae7a0dde",
+  "models_locked": [
+    "DeepSeek-V4-Flash",
+    "Qwen3.6-35B",
+    "GPT-5.4-mini",
+    "Kimi-K3.1-Pro"
+  ],
+  "n_episodes_total": 1800,
+  "n_db_clusters": 53,
+  "deployment_margin_pp": 1.0,
+  "deployment_margin_frac": 0.01,
+  "tost_alpha": 0.05,
+  "tost_ci_level": 0.9,
+  "bootstrap_B": 10000,
+  "bootstrap_seed": 20261219,
+  "shared_controlled_variables": {
+    "initial_draft": "Identical cached Clean k=0 draft (SYS_ZERO_TOOL, reasoning_effort=low, temp=0.0 non-GPT / None GPT-5.4-mini)",
+    "trigger_gate": "Deterministic read-only SQLite execution (timeout=6.0s): ERR_SQL (execution error or empty SQL) or EMPTY_ROWS (0 rows returned)",
+    "repair_system_prompt": "You are an expert SQLite SQL debugger.\nYour previous candidate SQL query failed automated validation.\nReview the database schema, question, previous candidate SQL, and the validation status below, then produce a corrected SQLite query.\nBe concise. Output ONLY the revised query strictly as `[[FINAL_SQL]]SELECT ...[[/FINAL_SQL]]`.",
+    "repair_user_template": "{u_base}\n\nPrevious Candidate SQL:\n```sql\n{cur_sql}\n```\n\nValidation Status:\n{diagnostic_slot}\n\nOutput ONLY the revised query strictly as `[[FINAL_SQL]]SELECT ...[[/FINAL_SQL]]`.",
+    "repair_temperature": "Identical across Diag=ON and Diag=OFF: 0.0 for DeepSeek/Qwen/Kimi; API default None for GPT-5.4-mini",
+    "repair_budget": "Exactly 1 repair call per triggered episode (k_rep=1)",
+    "primary_selection_rule": "Direct-Replace: adopt parsed revised SQL if non-empty, else retain k=0 SQL (identical for Diag=ON and Diag=OFF)",
+    "secondary_selection_rule": "Executable-Fallback sensitivity check: adopt revised SQL if executable in SQLite without error, else retain k=0 SQL"
+  },
+  "sole_manipulated_factor": {
+    "Diag=ON": {
+      "ERR_SQL": "Execution FAILED with SQLite error:\n{err_msg[:500]}",
+      "EMPTY_ROWS": "Execution succeeded syntactically, but returned 0 rows (EMPTY_ROWS). Check string literals, date formats, join keys, or overly restrictive WHERE clauses."
+    },
+    "Diag=OFF": {
+      "ERR_SQL": "Automated validation failed (diagnostic details withheld). Inspect the schema, question, and previous SQL carefully and produce a corrected query.",
+      "EMPTY_ROWS": "Automated validation failed (diagnostic details withheld). Inspect the schema, question, and previous SQL carefully and produce a corrected query."
+    }
+  },
+  "policies_evaluated_on_identical_cohort": [
+    "Clean_k0",
+    "Gate_ErrOnly_DiagON (MAC-SQL Spider rule: repair ONLY ERR_SQL with real SQLite error)",
+    "Gate_ErrOnly_DiagOFF (repair ONLY ERR_SQL with withheld diagnostic)",
+    "Gate_ErrOrEmpty_DiagON (Gate-Probe-1 / MAC-SQL BIRD rule: repair ERR_SQL or EMPTY_ROWS with real diagnostic)",
+    "Gate_ErrOrEmpty_DiagOFF (repair ERR_SQL or EMPTY_ROWS with withheld diagnostic)"
+  ],
+  "disaggregated_trigger_strata": [
+    "ERR_SQL (k=0 execution error or empty SQL)",
+    "EMPTY_WRONG (k=0 valid 0-row execution where gold_nrows > 0)",
+    "EMPTY_RIGHT (k=0 valid 0-row execution where gold_nrows == 0, legitimate empty gold)"
+  ],
+  "primary_hypotheses": {
+    "H5_1_diag_full_ErrOrEmpty": "Compare Gate_ErrOrEmpty_DiagON vs Gate_ErrOrEmpty_DiagOFF on full N=1800 natural episodes. Report delta_pp, 53-DB cluster bootstrap 95% CI, 90% TOST CI vs +/-1.0 pp, exact McNemar p, and token cost.",
+    "H5_2_diag_ErrOnly": "Compare Gate_ErrOnly_DiagON vs Gate_ErrOnly_DiagOFF on full N=1800 natural episodes and within ERR_SQL stratum.",
+    "H5_3_disaggregated_strata": "Separately report rescued (0->1), ruined (1->0), unchanged, net change, and Diag=ON vs Diag=OFF paired McNemar p for ERR_SQL, EMPTY_WRONG, and EMPTY_RIGHT.",
+    "H5_4_policy_ErrOrEmpty_vs_ErrOnly": "Compare Gate_ErrOrEmpty_DiagON vs Gate_ErrOnly_DiagON on full natural cohort and by benchmark, quantifying EMPTY_WRONG rescues vs EMPTY_RIGHT ruins, net accuracy delta, token overhead, and break-even empty-trigger true-negative share pi_ER* = r_EW / (r_EW + u_ER)."
+  },
+  "decision_rule_vs_delta_deploy": {
+    "SUPERIOR_ABOVE_MARGIN": "95% DB-clustered CI lower bound > +1.0 pp",
+    "POSITIVE_WITHIN_OR_CROSSING_MARGIN": "95% DB-clustered CI lower bound > 0 and <= +1.0 pp",
+    "PRACTICALLY_EQUIVALENT": "90% DB-clustered CI lies strictly inside (-1.0 pp, +1.0 pp) (TOST alpha=0.05)",
+    "NEGATIVE_BELOW_ZERO": "95% DB-clustered CI upper bound < 0",
+    "INCONCLUSIVE_CROSSES_ZERO_AND_MARGIN": "95% CI crosses 0 and 90% CI is not strictly within (-1.0 pp, +1.0 pp)"
+  },
+  "official_scoring_rules": {
+    "bird_train_unseen": "Official BIRD set execution accuracy (set(pred) == set(gold), 5-decimal float rounding; empty==empty -> 1)",
+    "kaggledbqa_unseen": "Official Spider/KaggleDBQA execution match (ORDER BY aware, multiset comparison otherwise; empty==empty -> 1)",
+    "spider1_dev_unseen": "Official Spider 1.0 execution match (ORDER BY aware, multiset comparison otherwise; empty==empty -> 1)"
+  }
+}

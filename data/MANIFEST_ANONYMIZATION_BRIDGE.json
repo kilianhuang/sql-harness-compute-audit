@@ -1,0 +1,21 @@
+{
+  "note": "Proves anonymized manifests differ from preregistered originals strictly in redacted local `db_path` strings (0 task, question, DB, or gold SQL changes).",
+  "manifests": {
+    "exp4_heldout_manifest.json": {
+      "n_tasks": 120,
+      "n_db_path_fields_redacted": 120,
+      "original_file_sha256": "24683d97ad5acce6baa1e6cafe74abed60e8df444ccb0fd00ff858adeceb6da5",
+      "anonymized_file_sha256": "c0d8d281e52ae088e0cb0d1fe7f0dad8f09ecbca8fd38499ce1e6068c7509ab5",
+      "canonical_content_without_db_path_sha256": "8437115f3b2262afc8e2a43003693494a52810f4b16b3bf835f27fb4e5fe3a08",
+      "non_db_path_diffs": 0
+    },
+    "exp5_natural_manifest.json": {
+      "n_tasks": 450,
+      "n_db_path_fields_redacted": 450,
+      "original_file_sha256": "3d245fab8787626e403f001c24d4726dc97edb3a42d2aed7f32d298aae7a0dde",
+      "anonymized_file_sha256": "ba4e0907e90ba2ffc10be15743af43bdb5138ac47974aac7500b3fc2981136fa",
+      "canonical_content_without_db_path_sha256": "4203afee798f45df89645846e59fd190a021513e9378ee670e0fc3edf5a8ef75",
+      "non_db_path_diffs": 0
+    }
+  }
+}

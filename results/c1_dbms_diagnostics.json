@@ -1,0 +1,159 @@
+{
+  "sqlite_version": "3.45.1",
+  "exp5_explain_audit": {
+    "n_total_drafts": 1800,
+    "n_err_sql": 39,
+    "err_sql_plan_outcomes": {
+      "operational_error": 38,
+      "driver_multistatement_or_warning": 1
+    },
+    "n_non_err": 1761,
+    "non_err_plan_outcomes": {
+      "plan_ok": 1761
+    },
+    "plan_latency_ms_excluding_connect": {
+      "median": 0.0264,
+      "p95": 0.0707,
+      "max": 0.5345,
+      "n_gt_1ms": 0
+    },
+    "err_taxonomy": {
+      "syntax_error": 18,
+      "no_such_column": 10,
+      "unrecognized_token": 5,
+      "order_by_clause_error": 3,
+      "no_such_function": 1,
+      "no_such_table": 1,
+      "multi_statement_driver": 1
+    },
+    "err_distinct_dbs": 13
+  },
+  "local099_counterexample": {
+    "uid": "exp4_sp2_local099",
+    "db": "Db-IMDB",
+    "model": "Kimi-K3.1-Pro",
+    "k0_explain_plan_ok": true,
+    "k0_explain_plan_rows": 14,
+    "k0_explain_ms_excluding_connect": 0.289,
+    "k0_official_score": 1,
+    "k0_official_comparator_ms": 13574.69,
+    "local_gate_check_ms": 6000.81,
+    "local_gate_trigger_reason": "ERR_SQL",
+    "rep1_official_score": 0
+  },
+  "official_comparator_walltime_tail": {
+    "note": "Wall time measures the full official comparison wrapper (including gold+pred execution in BIRD and file/scoring overhead in Spider 2.0), NOT standalone predicted-SQL execution latency or a deployment false-trigger rate.",
+    "n_passing_triples": 4476,
+    "max_ms": 26415.23,
+    "thresholds": {
+      "ge_1s": {
+        "n_triples": 341,
+        "pct_of_passing": 7.62,
+        "n_distinct_tasks": 30,
+        "top_tasks": [
+          [
+            "spider2:local035",
+            52
+          ],
+          [
+            "spider2:local029",
+            46
+          ],
+          [
+            "spider2:local062",
+            32
+          ],
+          [
+            "spider2:local221",
+            32
+          ],
+          [
+            "spider2:local061",
+            28
+          ]
+        ]
+      },
+      "ge_5s": {
+        "n_triples": 94,
+        "pct_of_passing": 2.1,
+        "n_distinct_tasks": 11,
+        "top_tasks": [
+          [
+            "spider2:local035",
+            52
+          ],
+          [
+            "spider2:local062",
+            32
+          ],
+          [
+            "spider2:local356",
+            2
+          ],
+          [
+            "mimic:mimic_7536a12b6079eeb3ed78aa85",
+            1
+          ],
+          [
+            "spider2:local019",
+            1
+          ]
+        ]
+      },
+      "ge_6s": {
+        "n_triples": 91,
+        "pct_of_passing": 2.03,
+        "n_distinct_tasks": 8,
+        "top_tasks": [
+          [
+            "spider2:local035",
+            52
+          ],
+          [
+            "spider2:local062",
+            32
+          ],
+          [
+            "spider2:local356",
+            2
+          ],
+          [
+            "mimic:mimic_7536a12b6079eeb3ed78aa85",
+            1
+          ],
+          [
+            "spider2:local024",
+            1
+          ]
+        ]
+      },
+      "ge_12s": {
+        "n_triples": 15,
+        "pct_of_passing": 0.34,
+        "n_distinct_tasks": 5,
+        "top_tasks": [
+          [
+            "spider2:local035",
+            7
+          ],
+          [
+            "spider2:local062",
+            5
+          ],
+          [
+            "spider2:local171",
+            1
+          ],
+          [
+            "spider2:local356",
+            1
+          ],
+          [
+            "spider2_unseen:exp4_sp2_local099",
+            1
+          ]
+        ]
+      }
+    }
+  }
+}

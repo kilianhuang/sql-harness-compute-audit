@@ -1,0 +1,92 @@
+{
+  "protocol_version": "Exp4_Preregistered_v1",
+  "manifest_path": "data/exp4_heldout_manifest.json",
+  "manifest_sha256": "24683d97ad5acce6baa1e6cafe74abed60e8df444ccb0fd00ff858adeceb6da5",
+  "models_locked": [
+    {
+      "name": "DeepSeek-V4-Flash",
+      "exp1_3_clean_k0_acc": 0.44,
+      "tier": "G1_cheap"
+    },
+    {
+      "name": "Qwen3.6-35B",
+      "exp1_3_clean_k0_acc": 0.43,
+      "tier": "G1_cheap"
+    },
+    {
+      "name": "GPT-5.4-mini",
+      "exp1_3_clean_k0_acc": 0.54,
+      "tier": "G2_mid"
+    },
+    {
+      "name": "Kimi-K3.1-Pro",
+      "exp1_3_clean_k0_acc": 0.56,
+      "tier": "G2_mid"
+    },
+    {
+      "name": "GPT-6.2-Astra",
+      "exp1_3_clean_k0_acc": 0.66,
+      "tier": "G3_frontier"
+    }
+  ],
+  "accuracy_matched_pairs": [
+    [
+      "DeepSeek-V4-Flash",
+      "Qwen3.6-35B"
+    ],
+    [
+      "GPT-5.4-mini",
+      "Kimi-K3.1-Pro"
+    ]
+  ],
+  "asymmetric_control_pair": [
+    "DeepSeek-V4-Flash",
+    "Kimi-K3.1-Pro"
+  ],
+  "arms_evaluated_on_identical_k0_drafts": [
+    "Clean_k0",
+    "Free_Loop_kmax2",
+    "Gate_Probe_1 (external SQLite check -> 1 feedback repair ONLY on ERR:SQL or EMPTY_ROWS)",
+    "Gated_Blind_Resample_1 (EXACT same trigger set as Gate_Probe_1 -> 1 blind stochastic resample WITHOUT execution feedback + deterministic exec-priority pick)",
+    "Uncond_Blind_Resample_2 (100% 2nd blind call + deterministic exec-priority pick)",
+    "Homo_Bo3_MajorityVote (3 stochastic draws of same model + execution majority vote)",
+    "Hetero_Pair_ExecPriority (A -> B and B -> A bidirectional, 0 extra judge tokens)",
+    "Hetero_Bo3_MajorityVote (3 cross-family models + execution majority vote)",
+    "Route_D0_Astra_Fallback (disagreement-gated GPT-6.2-Astra adjudication WITH executable fallback)",
+    "Direct_Astra_k0",
+    "Direct_Astra_GP1"
+  ],
+  "primary_endpoints": [
+    "Actual selected final-answer execution accuracy (NOT oracle union)",
+    "Total tokens (prompt + completion) and USD-equivalent cost at kappa in {1, 5, 10, 20, 30}",
+    "Wall-clock latency (both sequential sum and parallel critical-path latency in ms)",
+    "Database-clustered bootstrap 95% CI across D=48 unseen databases"
+  ],
+  "preregistered_predictions_from_exp1_3": [
+    {
+      "id": "P1_GP1_beats_FL2_and_MatchedBlindResample",
+      "statement": "Across all 4 non-frontier models pooled (n=480 paired episodes on 48 unseen DBs), (a) Gate-Probe-1 strictly beats Free-Loop (k_max=2) on BOTH actual selected accuracy AND mean tokens & latency; (b) Gate-Probe-1 strictly beats Gated-Blind-Resample-1 (matched trigger set & budget) on actual selected accuracy, isolating the causal value of execution error feedback beyond mere extra sampling.",
+      "falsification_criterion": "GP-1 <= FL-2 on accuracy or tokens, OR GP-1 <= Gated-Blind-Resample-1 on accuracy."
+    },
+    {
+      "id": "P2_Directionality_vs_AccuracyMatched_Diversity",
+      "statement": "On the asymmetric pair (DeepSeek <-> Kimi), swapping initial drafter from weaker->stronger to stronger->weaker reverses the conditional rescue ratio q2(hetero)/q2(homo) sharply downward (confirming directional confounding). On accuracy-matched pairs (DeepSeek <-> Qwen3.6; GPT-5.4-mini <-> Kimi), cross-family q2 lift is substantially smaller than the asymmetric weaker->stronger direction, though still >= 1.0x on average.",
+      "falsification_criterion": "Reverse asymmetric ratio >= forward ratio, or matched-pair lift exceeds weaker->stronger asymmetric lift."
+    },
+    {
+      "id": "P3_EndToEnd_Selection_CostEfficiency",
+      "statement": "Under deterministic execution-only selection (no oracle, no frontier judge), Gate-Probe-1 achieves higher gain-per-marginal-token than Unconditional Blind Resample-2 and matches or exceeds its accuracy at roughly 1.1-1.3x draft cost vs ~2.0x draft cost.",
+      "falsification_criterion": "Uncond_Blind_Resample_2 beats GP-1 by > 2.0 pp or achieves higher accuracy-gain per marginal token."
+    },
+    {
+      "id": "P4_Frontier_Direct_vs_RouteD0_CostBoundary",
+      "statement": "Under no-cache 10:1 frontier:cheap pricing (kappa=10), disagreement routing (Route-D0 -> Astra) costs MORE than Direct Astra (k=0) whenever empirical p_esc * omega_ctx + 2/10 > 1; the analytical break-even formula kappa_BE = (2 * tau_cheap / tau_front) / (1 - p_esc * omega_ctx) accurately predicts which kappa regimes favor routing vs direct frontier.",
+      "falsification_criterion": "Analytical kappa_BE mispredicts the empirical cost crossover sign at kappa in {5, 10, 20, 30}."
+    },
+    {
+      "id": "P5_OutOfSample_Decision_Policy_Accuracy",
+      "statement": "Applying the Exp 1-3 allocation policy unchanged to the 48 unseen DBs — (i) allocate first ~15-25% marginal budget to Gate-Probe-1 rather than Free-Loop or blind resampling; (ii) when frontier budget is available and kappa <= 10 (no cache), allocate directly to Direct Frontier + Gate-Probe-1 rather than disagreement routing — places BOTH recommended policies on the empirical actual-selected accuracy-vs-cost Pareto frontier on the 48 unseen DBs.",
+      "falsification_criterion": "Either recommended policy is strictly Pareto-dominated (worse accuracy AND higher cost) by an alternative strategy on the 48 unseen DBs."
+    }
+  ]
+}

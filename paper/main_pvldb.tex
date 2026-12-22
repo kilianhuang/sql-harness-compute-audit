@@ -1,0 +1,444 @@
+% ============================================================================
+% PVLDB Vol. 20 Research Track — Experiment, Analysis & Benchmark (EA&B)
+% Harness-Compute-Allocation (C1) — Signed Single-Blind PVLDB Vol. 20 Format
+% Unmodified Official Comparison Functions (8,420 distinct SQL triples, $0 API)
+% All numbers, tables, and figures generated from canonical JSON ledgers.
+% ============================================================================
+\documentclass[sigconf, nonacm]{acmart}
+
+%%% do not modify the following VLDB block %%
+%%% VLDB block start %%%
+\usepackage{pvldb}
+%%% VLDB block end %%%
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{array}
+\usepackage{microtype}
+\usepackage{placeins}
+\emergencystretch=1.6em
+
+\newtheorem{proposition}{Proposition}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\DeltaC}{\Delta C}
+\newcommand{\RS}{\mathrm{RS}}
+
+\renewcommand\vldbdoi{XX.XX/XXX.XX}
+\renewcommand\vldbpages{XXX-XXX}
+\renewcommand\vldbavailabilityurl{}
+
+\input{c1_official_macros}
+
+\begin{document}
+
+\title[Where to Spend Test-Time Compute in Frozen-Weight SQL Agent Harnesses]{Where to Spend Test-Time Compute in Frozen-Weight SQL Agent Harnesses: Execution-Gated Repair, Diversity Trade-Offs, and Protocol-Aware Verification [Experiment, Analysis \& Benchmark]}
+
+\author{Jiaheng Huang}
+\affiliation{%
+  \institution{NVIDIA}
+  \city{Shenzhen}
+  \country{China}
+}
+\email{kilianh@nvidia.com}
+
+\author{Dingfeng Wang}
+\affiliation{%
+  \institution{NVIDIA}
+  \city{Shenzhen}
+  \country{China}
+}
+\email{dwang@nvidia.com}
+
+\author{Huck Boon Soon}
+\affiliation{%
+  \institution{NVIDIA}
+  \city{Shenzhen}
+  \country{China}
+}
+\email{hsoon@nvidia.com}
+
+\renewcommand{\shortauthors}{J. Huang, D. Wang, and H. B. Soon}
+
+\begin{abstract}
+When a frozen-weight Text-to-SQL agent executes a candidate query, the database engine immediately returns one of four observable signals: a syntax or schema crash, a local execution timeout, an empty result set, or an executable non-empty table. Practitioners must decide where to spend marginal test-time compute across these signals---on unconditioned multi-turn probing loops, external execution-gated retries, parallel multi-model ensembles, or cross-tier routers and reviewers. We evaluate these decisions across 12,227 prospective records covering 822 distinct tasks (837 literal IDs before normalizing 15 clinical aliases) and 134 database identifiers from Spider~2.0-Lite, BIRD, Spider~1.0, KaggleDBQA, and EHRSQL-2024 MIMIC-IV. All \ConeUniqueSqls{} distinct \texttt{(domain, task, SQL)} triples are re-scored using unmodified official comparison functions under explicit parent timeouts, verified shared-table overlaps are merged into source families, and headline contrasts use exact source-cluster permutation $p$-values ($p_c$).
+
+Four findings govern test-time allocation in SQL agent harnesses. First, deciding \emph{when} to retry matters more than open-ended probing: drafting cleanly first and retrying once only on a local error or empty result (\textsc{Gate-Probe-1}) outperforms unconditioned \textsc{Free-Loop} probing ($k_{\max}{=}2$) on both accuracy and accepted tokens across core and unseen databases ($\ConeExpOneGpVsFlDelta$\,pp with $\ConeExpOneGpVsFlTok\%$ token change on the core panel, $p_c{=}\ConeExpOneGpVsFlPcl$; $\ConeExpFourDisjDelta$\,pp with $\ConeExpFourDisjTok\%$ token change on content-disjoint held-out databases, $p_c{=}\ConeExpFourDisjPcl$; and $\ConeExpFourSpOneDelta$\,pp with $\ConeExpFourSpOneTok\%$ token change on strictly unseen Spider~1.0 Test, $p_c{=}\ConeExpFourSpOnePcl$). Second, trigger timing rather than verbatim SQLite error text drives most of this gain: matched-trigger blind resampling ties \textsc{Gate-Probe-1} on held-out databases ($7/24$ triggered, $70.21\%$ overall, $p_c{=}1.00$), and on a 450-task unfiltered-gold panel diagnostic text satisfies $\pm 1$\,pp overall practical equivalence (53-DB 90\% CI $[-0.33, +0.99]$\,pp) while remaining cluster-unresolved on crashes ($p_c \ge 0.50$). Third, runtime semantics determine retry safety: error-only gating adds $\ConeExpFiveEoDelta$\,pp ($13\text{W}/0\text{L}$, $p_c{=}\ConeExpFiveEoPcl$) for $+2.6\%$ tokens, whereas local timeouts shorter than downstream timeouts regress valid slow queries (e.g., \texttt{Db-IMDB}), and empty-result gating requires $3.9{\times}$ more repair tokens while depending on empty-reference quality. Fourth, across all 36 deployable held-out arms, strong single-model baselines---clean Kimi-K3.1-Pro ($73.33\%$, 818 tokens) and Kimi gated-blind retry ($74.17\%$, 873 tokens)---dominate both Kimi \textsc{Gate-Probe-1} and pooled averages; cross-family diversity reverses when swapping the first drafter; consensus reviewers yield weak net gain ($\rho{=}\ConeRhoNet$); and uncached routing saves cost only under low disagreement.
+\end{abstract}
+
+\maketitle
+
+%%% do not modify the following VLDB block %%
+%%% VLDB block start %%%
+\vldbtopmatter
+%%% VLDB block end %%%
+
+%======================================================================
+\section{Introduction}
+\label{sec:intro}
+%======================================================================
+
+Executable Text-to-SQL systems~\cite{yu2018spider,li2023bird,lei2025spider2,chen2024selfdebug,wang2025macsql,pourreza2025chasesql} differ fundamentally from open-ended language generation because they sit above a deterministic database runtime. Whenever a frozen-weight language model emits a candidate SQL query, running it locally immediately classifies the output into one of four observable states: a syntax or schema crash, a local execution timeout, an empty result set, or an executable non-empty table. Yet modern agent frameworks routinely wrap frozen models in expensive test-time scaffolds---unconditioned multi-turn tool-use loops~\cite{yao2023react,shinn2023reflexion}, parallel multi-model ensembles~\cite{wang2023selfconsistency,brown2024large}, and cross-tier verification routers~\cite{chen2024frugalgpt,ong2025routellm,wang2025moa}---without isolating which database runtime signals actually justify extra inference calls.
+
+For database system builders operating under a fixed test-time budget, the practical question is direct: \emph{once a frozen model drafts a SQL query and the engine returns a crash, a timeout, an empty table, or non-empty rows, where does spending marginal compute genuinely pay off?} Answering this question cleanly requires overcoming four recurring evaluation hazards in Text-to-SQL studies:
+(i)~wrapper drift, where custom SQLite normalizers or tight execution timeouts misclassify slow valid queries;
+(ii)~undocumented cross-benchmark database reuse, where distinct benchmark names share identical tables (e.g., \texttt{Brazilian\_\allowbreak E\_\allowbreak Commerce}, \texttt{E\_\allowbreak commerce}, and \texttt{electronic\_\allowbreak sales}, or Spider~2.0 \texttt{f1} and BIRD \texttt{formula\_1});
+(iii)~unclustered pseudo-replication, where evaluating four models on the same database makes wins concentrated in one or two schemas look statistically significant under episode-level tests; and
+(iv)~selective frontier reporting, where pooled averages obscure stronger single-model baselines or matched-trigger blind controls.
+
+We answer this question across 12,227 prospective policy-condition records spanning 822 distinct tasks (837 literal UIDs before merging 15 clinical prefix aliases) and 134 database identifiers across five SQLite benchmarks. To isolate runtime behavior from scoring artifacts, we re-score all \ConeUniqueSqls{} distinct \texttt{(domain, task, SQL)} triples using unmodified official comparison functions under explicit parent timeouts (distinguishing unmodified comparison functions from original end-to-end leaderboard harnesses), merge every verified shared-table overlap into source families, and test headline accuracy contrasts with exact dynamic-programming source-cluster permutation $p$-values ($p_c$).
+
+This experimental, analysis, and benchmark study makes four contributions for database-agent engineering:
+\begin{enumerate}[leftmargin=1.35em,itemsep=2pt,topsep=2pt]
+\item \textbf{Unconditioned probing vs.\ external execution gating (\S\ref{sec:axis1}--\S\ref{sec:exp4}).} Across core and unseen databases, drafting cleanly first and retrying once only on a local error or empty result (\textsc{Gate-Probe-1}) consistently beats unconditioned \textsc{Free-Loop} probing ($k_{\max}{=}2$) on both accuracy and accepted tokens ($\ConeExpOneGpVsFlDelta$\,pp with $\ConeExpOneGpVsFlTok\%$ token change on the core panel, $p_c{=}\ConeExpOneGpVsFlPcl$; $\ConeExpFourDisjDelta$\,pp with $\ConeExpFourDisjTok\%$ token change on content-disjoint held-out databases, $p_c{=}\ConeExpFourDisjPcl$; and $\ConeExpFourSpOneDelta$\,pp with $\ConeExpFourSpOneTok\%$ token change on strictly study-wide unseen Spider~1.0 Test, $p_c{=}\ConeExpFourSpOnePcl$), while adding $+0.75$ to $+2.25$\,pp over clean $k{=}0$ drafting.
+\item \textbf{Trigger timing, prepare-stage diagnostics, and empty-result semantics (\S\ref{sec:exp4}--\S\ref{sec:exp5}).} Matched-trigger blind resampling ties \textsc{Gate-Probe-1} on held-out databases ($7/24$ triggered, $70.21\%$ overall, $3\text{W}/3\text{L}$, $p_c{=}1.00$), falsifying our preregistered hypothesis that verbatim SQLite error text drives the gain. On a 450-task unfiltered-gold panel, error-only gating adds $\ConeExpFiveEoDelta$\,pp ($13\text{W}/0\text{L}$, $p_c{=}\ConeExpFiveEoPcl$) for $+2.6\%$ tokens, whereas diagnostic text meets $\pm 1$\,pp overall practical equivalence (53-DB 90\% CI $[-0.33, +0.99]$\,pp) and concentrates its 7 crash wins in just 2 of 13 databases ($p_c \ge 0.50$). Read-only \texttt{EXPLAIN QUERY PLAN} diagnostics separate prepare-stage crashes (39/39 rejected before row scanning) from valid slow queries (\texttt{local099}, $1{\to}0$ regression under a 6\,s local timeout), while empty-result gating hinges on empty-reference quality ($9/18$ empty-gold tasks carry whitespace/predicate defects).
+\item \textbf{Complete 36-arm deployable frontier, diversity reversal, and verification limits (\S\ref{sec:exp4}, \S\ref{sec:axis23}).} Evaluating all 36 preregistered held-out arms reveals that single-model clean \texttt{Kimi-K3.1-Pro} ($73.33\%$ at 818 tokens) and Kimi \textsc{Gated-Blind-1} ($74.17\%$ at 873 tokens) dominate both Kimi \textsc{Gate-Probe-1} and the four-model pooled average (falsifying our preregistered cheap-tier frontier hypothesis). Cross-family rescue ratios reverse upon swapping the first drafter, real selection incurs $0.83$--$5.83$\,pp loss below oracle union, consensus reviewers correlate strongly with rescue ($\rho{=}\ConeRhoRescue$) but poorly with net gain ($\rho{=}\ConeRhoNet$), uncached routing saves cost only when disagreement stays low, and 3-model confirmation improves Reliability Score across wrong-answer penalties $c \in (1.39, 5.33)$.
+\item \textbf{Cluster-rigorous, zero-API-cost evaluation protocol (\S\ref{sec:setup}, \S\ref{sec:repro}).} Re-scoring all \ConeUniqueSqls{} distinct SQL triples exposes \ConeTotalDiffs{} final-SQL row flips ($6$ downward, $193$ upward among $11{,}867$ comparable rows), including recovering $8/8$ valid Spider~2.0-Lite predictions previously killed by a 12\,s wrapper, and merges verified shared-table overlaps into deduplicated source families.
+\end{enumerate}
+
+%======================================================================
+\section{Evaluated Harness Policies and Accounting Identities}
+\label{sec:theory}
+%======================================================================
+
+\paragraph{Evaluated Harness Policies.}
+Given a natural-language question $x$, schema DDL, and a frozen model $M$, our prospective caches evaluate seven concrete harness policies (we restrict policy specifications here strictly to strategies actually executed in the prospective runs):
+\begin{itemize}[leftmargin=1.35em,itemsep=1.5pt,topsep=2pt]
+\item \textbf{\textsc{Clean $k{=}0$}}: single-shot SQL drafting with zero runtime database tool calls.
+\item \textbf{\textsc{Free-Loop} ($k_{\max}{=}2$)}: an in-loop ReAct-style agent allowed up to two SQLite tool calls during drafting before emitting its final query.
+\item \textbf{\textsc{Gate-ErrOnly}}: runs the \textsc{Clean $k{=}0$} draft once locally; invokes one external repair call only if local execution raises an error or local timeout (\texttt{ERR\_SQL}), otherwise returning the original draft verbatim.
+\item \textbf{\textsc{Gate-Probe-1} (and \textsc{Gate-Probe-2})}: executes the \textsc{Clean $k{=}0$} draft locally and triggers up to one (or two) external repair calls on either \texttt{ERR\_SQL} or an empty result set (\texttt{EMPTY\_ROWS}), passing the local execution feedback into the repair prompt.
+\item \textbf{\textsc{Gated-Blind-1} / \textsc{Uncond-Blind-2}}: matched-trigger (or unconditional) stochastic redraws with \emph{no} SQLite error text, selecting the first executable non-empty candidate.
+\item \textbf{\textsc{HetBo3}}: parallel single-shot drafts from three distinct model families, selecting by execution-fingerprint majority vote with first-candidate tie-breaking among executable non-empty outputs.
+\item \textbf{\textsc{Route-$D_0$}}: runs two cheap drafters in parallel; emits immediately if their executable non-empty fingerprints agree, and escalates both drafts to a frontier arbiter (\texttt{GPT-5.4} or \texttt{GPT-6.2-Astra}) upon disagreement, with deterministic fallback to an executable draft if the arbiter fails.
+\end{itemize}
+
+\paragraph{Accounting Identities.}
+Let $Y(q) \in \{0,1\}$ denote official binary execution correctness for candidate SQL $q$. Two exact accounting propositions and two economic break-even identities govern when marginal compute improves accuracy or utility.
+
+\begin{proposition}[Paired Transition, Timeout Caveat, and Empty-Gating Break-Even]
+\label{prop:gate}
+Let $a_0 = \Prob(Y(q_0){=}1)$ be clean $k{=}0$ accuracy. For any policy $\pi$ emitting $q_\pi$ with improvement rate $r_\pi = \Prob(Y(q_\pi){=}1 \mid Y(q_0){=}0)$ and deterioration rate $u_\pi = \Prob(Y(q_\pi){=}0 \mid Y(q_0){=}1)$,
+\begin{equation}
+\label{eq:gate}
+\Delta A(\pi, q_0) = (1 - a_0)\, r_\pi - a_0\, u_\pi.
+\end{equation}
+If $\pi$ repairs only on deterministic local execution triggers $F(q_0)$ and keeps $q_0$ verbatim outside $F(q_0)$, then $u_\pi \le \Prob(q_0 \in F(q_0) \mid Y(q_0){=}1)$. Whenever a trigger fires strictly on SQL syntax or runtime errors, $Y(q_0){=}0$ and $u{=}0$; however, if the local gate classifies a local timeout shorter than the official evaluator timeout as \texttt{ERR\_SQL}, then $Y(q_0)$ can equal $1$ and $u > 0$ is possible. Expanding from error-only (\textsc{Gate-ErrOnly}) to error-or-empty (\textsc{Gate-Probe-1}) over a positive-mass empty stratum (holding repair behavior fixed elsewhere and $r_{\mathrm{EW}} + u_{\mathrm{ER}} > 0$) increases expected accuracy iff the true-negative share among empty outputs $\pi_{\mathrm{ER}} = \Prob(Y(q_0){=}1 \mid \texttt{EMPTY\_ROWS})$ satisfies
+\begin{equation}
+\label{eq:empty_be}
+\pi_{\mathrm{ER}} < \pi_{\mathrm{ER}}^\star = \frac{r_{\mathrm{EW}}}{r_{\mathrm{EW}} + u_{\mathrm{ER}}},
+\end{equation}
+where $r_{\mathrm{EW}}$ is rescue on erroneous empty drafts (\texttt{EMPTY\_\allowbreak WRONG}) and $u_{\mathrm{ER}}$ is benchmark-agreement loss on empty-gold drafts (\texttt{EMPTY\_\allowbreak RIGHT}).
+\end{proposition}
+
+\begin{proposition}[Coverage, Selection Loss, and Audit Utility]
+\label{prop:div_gap}
+For an ordered candidate portfolio $(q_1,\dots,q_n)$ with conditional rescue rates $\gamma_j = \Prob(Y(q_j){=}1 \mid Y(q_1){=}\cdots{=}Y(q_{j-1}){=}0)$, oracle union coverage is $U_n = 1 - \prod_{j=1}^n (1 - \gamma_j)$, and any pure selector $S$ incurs selection loss $L_{\mathrm{select}}(S) = U_n - A_S \ge 0$. On an agreement stratum $C$ with accuracy $\pi_G$, a consensus reviewer $R$ with shared-error rescue $r_{GR}$ and correct-draft ruin $u_{GR}$ yields exact net change $\Delta_{\mathrm{audit}}(G,R) = (1-\pi_G) r_{GR} - \pi_G u_{GR}$, requiring $r_{GR} > \frac{\pi_G}{1-\pi_G} u_{GR}$.
+\end{proposition}
+
+\paragraph{Uncached Routing Break-Even and Asymmetric Risk.}
+Let cheap drafts consume $T_{\mathrm{low}}$ accepted tokens/task and disagreement routing escalate fraction $p_{\mathrm{esc}}$ of tasks to frontier arbiter $M^+$ (direct tokens $T_{\mathrm{dir}}$, escalation context multiplier $\omega_{\mathrm{ctx}} = T_{\mathrm{fr}\mid\mathrm{esc}}/T_{\mathrm{dir}}$) at frontier-to-cheap token price ratio $\kappa \ge 1$. Under this uncached, fixed-price-ratio model, routing lowers equivalent token units $C_\pi(\kappa) = T_{\mathrm{low}} + \kappa p_{\mathrm{esc}} \omega_{\mathrm{ctx}} T_{\mathrm{dir}}$ below direct execution $\kappa T_{\mathrm{dir}}$ iff
+\begin{equation}
+\label{eq:cost}
+p_{\mathrm{esc}}\,\omega_{\mathrm{ctx}} < 1 \quad\text{and}\quad \kappa > \kappa_{\mathrm{BE}} = \frac{T_{\mathrm{low}}}{T_{\mathrm{dir}}(1 - p_{\mathrm{esc}}\,\omega_{\mathrm{ctx}})}.
+\end{equation}
+Under Reliability Score $\RS(c) = 100(\text{correct} - c\cdot\text{wrong})/N$ with wrong-answer penalty $c > 0$~\cite{lee2024ehrsql2024}, emitting on fraction $\gamma$ with conditional precision $p$ beats Always-Abstain ($\RS{=}0$) iff $c < c^\star = p/(1-p)$.
+
+%======================================================================
+\section{Benchmarks, Official-Comparator Protocol, and Inference}
+\label{sec:setup}
+%======================================================================
+
+\begin{table*}[t]
+\centering
+\caption{Verified source-family provenance across all 134 benchmark DB identifiers, separating full panels from content-disjoint and strictly study-wide unseen slices.}
+\label{tab:prov}
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+\textbf{Cohort} & \textbf{Tasks} & \textbf{DB IDs} & \textbf{Src.\ Fam.} & \textbf{Verified Shared-Table / Overlap Merges} \\
+\midrule
+Core Panel (Axes 1--3) & 100 & 32 & \ConeCoreFams & Sakila, EU soccer, F1/\texttt{formula\_1}, Olist/\texttt{electronic\_sales} \\
+Held-Out Panel (Full) & 120 & 48 & \ConeExpFourFullFams & \texttt{Db-IMDB}/\texttt{imdb\_movies}; Olist/Chinook; 20 SP2 in Stage-0 \\
+\quad Content-Disjoint & 116 & 46 & 45 & Excl.\ \texttt{E\_commerce} \& \texttt{music} (4 tasks); merge IMDb \\
+\quad Unseen SP1 Test & 100 & 39 & 39 & Zero core and zero Stage-0 exposure \\
+Unfiltered-Gold Panel & 450 & 53 & 51 & 5 prior-overlap DBs; merge world/car pairs \\
+\quad Known-Reuse-Corr. & 389 & 48 & 46 & Excl.\ 5 prior-overlap DBs; merge world/car pairs \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\paragraph{Prospective Cohorts and Verified Source Families (Table~\ref{tab:prov}).}
+Our study aggregates 16 frozen prospective per-item JSONL caches (12,227 rows across 822 distinct tasks / 837 literal UIDs after normalizing 15 \texttt{mimic\_}/\texttt{mimic3\_} aliases, spanning 134 DB identifiers) organized into three cohorts:
+(1)~the \textbf{Core Panel} ($N{=}100$ analytical tasks across Spider~2.0-Lite, BIRD-Dev, and EHRSQL-2024 MIMIC-IV; 7,141 rows covering single-model probing/gating, bidirectional diversity, consensus auditing, and high-disagreement routing);
+(2)~the \textbf{Held-Out Panel} ($N{=}120$ tasks: 100 Spider~1.0 Test tasks across 39 strictly study-wide unseen databases, filtered to non-empty gold outputs, plus 20 Spider~2.0 tasks across 9 core-disjoint databases; 3,000 rows spanning 36 deployable arms); and
+(3)~the \textbf{Unfiltered-Gold Ablation} ($N{=}450$ tasks: 200 BIRD-Train, 100 KaggleDBQA, and 150 Spider~1.0 Dev, retaining all $18/450 = 4.00\%$ empty-gold tasks under a gold-execution $\le 3$\,s eligibility cap; 2,086 rows isolating crash vs.\ empty triggers and verbatim error text).
+
+Row-level inspection of the underlying SQLite databases shows extensive undocumented cross-benchmark reuse:
+(i)~within the core panel, \texttt{Pagila} $\equiv$ \texttt{sqlite-sakila} (200/200 films), \texttt{EU\_\allowbreak soccer} $\equiv$ \texttt{european\_\allowbreak football\_2} (11,060/11,060 matches), Spider~2.0 \texttt{f1} $\equiv$ BIRD \texttt{formula\_1} (11,075/11,082 constructor results; 419,985/420,369 lap times), and \texttt{electronic\_\allowbreak sales} $\equiv$ \texttt{Brazilian\_\allowbreak E\_\allowbreak Commerce} (32,951/32,951 products), reducing 32 DB IDs to \ConeCoreFams{} verified source families;
+(ii)~in the held-out panel, \texttt{E\_\allowbreak commerce} shares 99,441/99,441 orders with Olist, \texttt{music} shares 3,503/3,503 tracks with Chinook, and \texttt{Db-IMDB}/\allowbreak\texttt{imdb\_\allowbreak movies} share 238 movie IDs and 1,771 person IDs, yielding \ConeExpFourFullFams{} upstream source families overall, 45 content-disjoint families ($N{=}116$), and 39 strictly study-wide unseen Spider~1.0 Test DBs ($N{=}100$, zero prior or Stage-0 exposure, whereas all 20 held-out Spider~2.0 tasks appeared in Stage-0 logs); and
+(iii)~in the unfiltered-gold panel, excluding 5 prior-overlap DBs (\texttt{TheHistory\allowbreak ofBaseball}, \texttt{movie\_3}, \texttt{retail\_\allowbreak world}, \texttt{pets\_1}, \texttt{legislator}) and merging \texttt{world}/\allowbreak\texttt{world\_1} and \texttt{cars}/\allowbreak\texttt{car\_1} yields 46 known-reuse-corrected clusters ($N{=}389$, 48 DB IDs) alongside the full 51-family ($N{=}450$, 53 DB IDs) panel. These groupings cover every verified shared-table link we audited rather than certifying exhaustive third-party benchmark lineage.
+
+\paragraph{Unmodified Official Comparison Functions and Explicit Parent Caps.}
+We re-score all \ConeUniqueSqls{} distinct non-empty \texttt{(domain, task, SQL)} triples ($8{,}348$ distinct SQL strings), scoring first-repair SQL separately from second-repair final SQL and scoring routing fallback SQL directly, using unmodified official comparison functions under explicit parent process-kill caps (distinguishing unmodified comparison functions plus explicit outer timeouts from end-to-end leaderboard harnesses; full 8-stratum audit in Table~\ref{tab:audit}, \S\ref{sec:repro}):
+(1)~BIRD via \texttt{AlibabaResearch/\allowbreak DAMO-ConvAI@\allowbreak dec31ae3} (bare \texttt{execute\_\allowbreak sql}, 35\,s parent kill);
+(2)~Spider~1.0 and KaggleDBQA via \texttt{taoyds/\allowbreak test-suite-sql-eval@\allowbreak 14784c3546} (\texttt{eval\_\allowbreak exec\_\allowbreak match}, nominal 60\,s helper, 65\,s parent kill, 3 Kaggle \texttt{hard\_\allowbreak timeout\_\allowbreak 65s} records; \texttt{keep\_\allowbreak distinct=True} primary, plus CLI-default \texttt{keep\_\allowbreak distinct=False} sensitivity in Table~\ref{tab:exp4_slices});
+(3)~Spider~2.0-Lite via official \texttt{evaluate\_\allowbreak single\_\allowbreak sql\_\allowbreak instance} run once under a 65\,s parent kill (the upstream helper ignores its own \texttt{timeout} argument; removing a legacy 12\,s double-execution wrapper recovers all $8/8$ valid \texttt{local062} and \texttt{local035} predictions finishing in $8.45$--$13.43$\,s); and
+(4)~EHRSQL-2024 MIMIC-IV via official \texttt{scoring\_\allowbreak utils.py} invoked through a project adapter under a 35\,s parent kill (no separate inner 30\,s deadline). Across 11,867 comparable non-routing rows, official scoring flips \ConeTotalDiffs{} final-SQL rows ($6$ downward, $193$ upward; 94 row-level timeouts).
+
+\paragraph{Exact Cluster Inference and Cost Accounting.}
+Because multiple models share tasks and databases, episode-level McNemar tests ($p_{\mathrm{ep}}$) ignore database correlation~\cite{mcnemar1947note,kish1965survey}. We report source-cluster bootstrap 95\% confidence intervals (10,000 replicates) and \emph{exact} two-sided source-cluster sign-flip permutation $p$-values ($p_c$) computed over all $2^K$ sign assignments of non-zero integer cluster sums via exact dynamic programming (a retrospective inference correction applied to our preregistered contrasts). For cost and latency, we report accepted-response tokens rather than vendor invoices (the shared API client allowed up to 5 outer retry attempts while logging only accepted usage) and component-reconstructed latencies that include recorded local gate and fingerprint checks on every held-out policy (leaving only 78 untimed post-arbiter fallback checks in \textsc{Route-$D_0$} omitted).
+
+%======================================================================
+\section{Decision 1: Unconditioned Probing vs.\ Execution Gating}
+\label{sec:axis1}
+%======================================================================
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{../figures/fig1_c1_axis1_official.pdf}
+\caption{Unconditioned probing vs.\ execution gating under official comparators. \textbf{(a)}~Core panel per-model official accuracy ($N{=}100$, \ConeCoreFams{} source families): \textsc{Free-Loop} ($k_{\max}{=}2$) trails clean $k{=}0$ on every model, whereas \textsc{Gate-Probe-1} beats both. \textbf{(b)}~Exact source-cluster paired deltas (95\% cluster CIs and exact DP $p_c$) across core and nested held-out provenance slices.}
+\Description{Two-panel plot showing core per-model official execution accuracy in panel (a) and source-cluster paired accuracy deltas with 95 percent confidence intervals and exact permutation p-values across core and held-out slices in panel (b).}
+\label{fig:axis1}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Core panel probing vs.\ gating ($N{=}100$, $n{=}400$ paired rows, \ConeCoreFams{} source families, official comparators). \textsc{Gate-Probe-1} scores first-repair SQL rather than second-repair final SQL; accepted tokens/task appear in parentheses.}
+\label{tab:exp1}
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{Clean $k{=}0$ (Tok)} & \textbf{Free-Loop (Tok)} & \textbf{GP-1 (Tok)} & \textbf{GP-2 (Tok)} & \textbf{GP-1 vs.\ FL} \\
+\midrule
+\ConeTableExpOneRows
+\bottomrule
+\end{tabular}
+\end{table*}
+
+On the core panel (Table~\ref{tab:exp1} and Figure~\ref{fig:axis1}a), giving the model an unconditioned in-loop probe budget ($k_{\max}{=}2$) degrades official accuracy on all four models relative to clean $k{=}0$ drafting: pooled accuracy drops by $\ConeExpOneFlVsKzeroDelta$\,pp ($56.25\% \to 50.00\%$, \ConeCoreFams{}-family CI $[-11.97, -0.86]$\,pp, $28\text{W}/53\text{L}$, exact $p_c{=}\ConeExpOneFlVsKzeroPcl$, bordering $0.05$ once the two omitted core overlaps are merged) while accepted tokens more than double ($1{,}614 \to 3{,}478$, $+115.4\%$). Notably, $\ConeExpOneZeroProbeN/\ConeExpOneZeroProbeTot$ deteriorations ($\ConeExpOneZeroProbePct\%$) occurred on trajectories that executed zero SQLite probes (an observational pattern consistent with, though not isolating, prompt-framing interference).
+
+Decoupling drafting from runtime checks reverses both accuracy and cost. Executing the clean $k{=}0$ draft locally and triggering one external repair (\textsc{Gate-Probe-1}) only on local errors or empty outputs ($44/400 = 11.0\%$ trigger rate) outperforms \textsc{Free-Loop} by $\ConeExpOneGpVsFlDelta$\,pp ($50.00\% \to 58.50\%$, \ConeCoreFams{}-family CI $[+3.23, +14.05]$, $56\text{W}/22\text{L}$, exact $p_c{=}\ConeExpOneGpVsFlPcl$) while reducing accepted tokens by $44.9\%$ ($\ConeExpOneGpVsFlTok\%$, $3{,}478 \to 1{,}915$). Against clean $k{=}0$, \textsc{Gate-Probe-1} adds $+2.25$\,pp ($10\text{W}/1\text{L}$, CI $[+0.54, +4.64]$, exact $p_c{=}0.03125$) at $+18.6\%$ tokens, while all 22 second repairs in \textsc{Gate-Probe-2} add $0.00$\,pp at $+10.2\%$ extra tokens ($1{,}915 \to 2{,}111$). On a selected high-token starvation subset ($n{=}48$: 33 MIMIC and 15 BIRD), single-probe execution ends at $34/48 = 70.8\%$ official accuracy (27/33 MIMIC, 7/15 BIRD; $2{,}720$ tokens), reflecting $3$ originally passing drafts, $32$ wins, $1$ loss, and $6/48$ runs that executed zero probes.
+
+%======================================================================
+\section{Decision 2: Held-Out Generalization and the 36-Arm Frontier}
+\label{sec:exp4}
+%======================================================================
+
+\begin{table*}[t]
+\centering
+\caption{Held-out contrasts across nested provenance slices (official comparators, first-repair SQL for \textsc{Gate-Probe-1}, exact DP sign-flip $p_c$, and recorded gate-check time on all episodes). Bottom row reports Spider~1.0 CLI-default sensitivity (\texttt{keep\_distinct=False}).}
+\label{tab:exp4_slices}
+\footnotesize
+\setlength{\tabcolsep}{5.5pt}
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+\textbf{Held-Out Provenance Slice} & \textbf{FL $\to$ GP-1 (\%)} & \textbf{$\Delta$pp (Cluster CI)} & \textbf{Exact $p_c$} & \textbf{$\Delta$Tok / $\Delta$Lat} & \textbf{GP-1 vs.\ GB-1} \\
+\midrule
+\ConeTableExpFourSlicesRows
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{../figures/fig2_c1_exp4_frontier.pdf}
+\caption{Complete 36-arm held-out deployment frontier and bidirectional diversity ($N{=}120$, official scores). \textbf{(a)}~Empirical Pareto envelope over all 36 preregistered deployable arms ($\kappa{=}10$ uncached): Kimi Clean $k{=}0$ ($73.33\%$ at 818 tokens) and Kimi \textsc{Gated-Blind-1} ($74.17\%$ at 873 tokens) sit on the frontier and dominate both Kimi \textsc{Gate-Probe-1} and the four-model pooled average. \textbf{(b)}~Bidirectional $q_2$ rescue ratios reverse upon swapping the first drafter, with real selection losses of $\ConeExpFourSelMin$--$\ConeExpFourSelMax$\,pp below oracle union.}
+\Description{Two-panel plot showing the complete held-out accuracy versus uncached cost frontier across all individual models and multi-model systems in panel (a), and bidirectional cross-family rescue ratios with selection losses in panel (b).}
+\label{fig:exp4}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Held-out end-to-end cost--accuracy--latency summary ($N{=}120$, 48 DBs; official scores, faithful first-candidate tie-breaking, pure single-policy rows). \texttt{Tot.\ Tok} reports total accepted tokens/task (including escalated arbiter tokens for routing); Cost is uncached equivalent 1k-token units at $\kappa{=}10$; Latency includes recorded gate and fingerprint checks on every arm (omitting 78 untimed post-arbiter fallback checks).}
+\label{tab:exp4_frontier}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrrl@{}}
+\toprule
+\textbf{System / Policy ($N{=}120$)} & \textbf{Off.\ Acc.} & \textbf{Tot.\ Tok} & \textbf{Cost ($\kappa{=}10$)} & \textbf{Lat.} & \textbf{$p_{\mathrm{esc}} / \omega_{\mathrm{ctx}}$} & \textbf{Frontier / Notes} \\
+\midrule
+\ConeTableExpFourFrontierRows
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The held-out panel evaluates 120 tasks across 4 non-frontier models ($n{=}480$) and \texttt{GPT-6.2-Astra} (Tables~\ref{tab:exp4_slices}--\ref{tab:exp4_frontier} and Figure~\ref{fig:exp4}).
+
+\paragraph{Execution Gating Persists Across Unseen Schemas.}
+Across all three provenance slices, \textsc{Free-Loop} ($k_{\max}{=}2$) trails clean $k{=}0$ drafting ($-3.54$\,pp full, exact $p_c{=}0.045$; $-4.31$\,pp content-disjoint, $p_c{=}0.012$; $-4.25$\,pp unseen Spider~1.0, $p_c{=}0.028$) at $2.34$--$2.48{\times}$ the accepted tokens. \textsc{Gate-Probe-1} beats \textsc{Free-Loop} on every slice: $\ConeExpFourFullDelta$\,pp (exact $p_c{=}\ConeExpFourFullPcl$, $\ConeExpFourFullTok\%$ token change, $-44.2\%$ latency at $3.11$\,s including check time) on full held-out (47 families); $\ConeExpFourDisjDelta$\,pp ($p_c{=}\ConeExpFourDisjPcl$, $\ConeExpFourDisjTok\%$ token change) on content-disjoint held-out (45 families); and $\ConeExpFourSpOneDelta$\,pp ($p_c{=}\ConeExpFourSpOnePcl$, $\ConeExpFourSpOneTok\%$ token change) on strictly unseen Spider~1.0 Test (retaining $+3.25$\,pp, $30\text{W}/17\text{L}$ under \texttt{test-suite}'s CLI default \texttt{keep\_\allowbreak distinct=False}). Against clean $k{=}0$, \textsc{Gate-Probe-1} adds $+0.75$--$1.25$\,pp ($p_c{=}0.156$--$0.50$, $5.0\%$ trigger rate) at $+2.3\%$--$10.4\%$ accepted tokens, and lifts \texttt{Direct Astra} from $84.17\%$ to $85.00\%$ ($+6.3\%$ tokens).
+
+\paragraph{Trigger Timing vs.\ Error Text: Preregistered Falsification.}
+Our held-out preregistration predicted both that \textsc{Gate-Probe-1} would beat \textsc{Free-Loop} (supported) and that passing verbatim SQLite error diagnostics would beat matched-trigger blind resampling (\textbf{falsified}). On the exact 24 triggered episodes, \textsc{Gated-Blind-1} (stochastic redraw with zero error text, selecting the first executable non-empty output) ties \textsc{Gate-Probe-1} at $7/24$ ($29.17\%$) triggered accuracy and $337/480$ ($70.21\%$) overall workload accuracy ($3\text{W}/3\text{L}$ between them, exact $p_c{=}1.00$); on strictly unseen Spider~1.0, both policies score $3/8$ ($37.50\%$) on triggered episodes and $320/400$ ($80.00\%$) overall ($1\text{W}/1\text{L}$, $p_c{=}1.00$). Under the original \texttt{EMPTY\_ROWS}-aware selector, unconditional \textsc{Uncond-Blind-2} also reaches $337/480 = 70.21\%$, but spends $+81\%$ more tokens ($1{,}947$ vs.\ $1{,}075$); \textsc{Gate-Probe-1} cuts tokens by $44.8\%$ at matched accuracy (and runs slightly faster than matched-trigger \textsc{Gated-Blind-1} once redraw checks are included: $3.11$\,s vs.\ $3.18$\,s, $-2.0\%$). Execution gating therefore buys token efficiency primarily by deciding \emph{when} to retry.
+
+\paragraph{Complete 36-Arm Frontier and Single-Model Dominance.}
+Table~\ref{tab:exp4_frontier} and Figure~\ref{fig:exp4}a plot all 36 preregistered deployable arms (4 non-frontier models $\times$ 6 single-model arms, 6 ordered pairs, \texttt{HetBo3}, 3 \textsc{Route-$D_0$} pairs, and 2 frontier arms). Two findings immediately counter pooled-average narratives: first, clean \texttt{Kimi-K3.1-Pro} achieves $88/120 = 73.33\%$ at $818$ accepted tokens/task ($2.60$\,s), dominating the four-model pooled \textsc{Gate-Probe-1} average ($70.21\%$ at $1{,}075$ tokens) on both axes; second, \textbf{Kimi \textsc{Gated-Blind-1} reaches $89/120 = 74.17\%$ at $873$ tokens/task ($3.20$\,s)}, dominating Kimi \textsc{Gate-Probe-1} ($88/120 = 73.33\%$ at $883$ tokens, $3.11$\,s, where the \texttt{local099} timeout regression cancels one rescue) on accuracy and token cost at slightly higher latency. Our preregistered hypothesis that \textsc{Gate-Probe-1} anchors the cheap-tier frontier therefore fails, while holding at the frontier ceiling (\texttt{Astra + GP-1}: $85.00\%$). Under faithful first-candidate tie-breaking, \texttt{HetBo3} reaches $90/120 = 75.00\%$ vs.\ $93/120 = 77.50\%$ oracle union ($-2.50$\,pp selection loss). Because held-out disagreement rates stay moderate ($p_{\mathrm{esc}} \in [19.2\%, 25.0\%]$ across all 120 tasks, and $11\%$--$14\%$ on Spider~1.0 Test alone), $p_{\mathrm{esc}}\omega_{\mathrm{ctx}}$ falls below $1$ ($0.48$--$0.65$) with $\kappa_{\mathrm{BE}} \in \{4.23, 4.94, 8.16\} < 10$. Keying routes strictly by actual model pairs and reporting total accepted tokens, \textsc{Route-$D_0$} \texttt{5.4m+Kimi} achieves $75.00\%$ ($p_{\mathrm{esc}}{=}19.2\%$, $2{,}069$ total tokens, $-30.2\%$ cost vs.\ Direct Astra), \texttt{DS+Qwen} achieves $79.17\%$ ($p_{\mathrm{esc}}{=}25.0\%$, $2{,}694$ total tokens, $-6.5\%$ cost), and \texttt{DS+Kimi} sits on the frontier at $80.00\%$ ($p_{\mathrm{esc}}{=}20.8\%$, $2{,}098$ total tokens, $-22.2\%$ cost vs.\ Direct Astra's $84.17\%$).
+
+%======================================================================
+\section{Decision 3: Crash vs.\ Empty Triggers and DBMS Diagnostics}
+\label{sec:exp5}
+%======================================================================
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{../figures/fig3_c1_exp5_diag_empty.pdf}
+\caption{Unfiltered-gold diagnostic and trigger ablation ($N{=}450$, $n{=}1{,}800$ episodes, official comparators). \textbf{(a)}~Official stratum rates for \textsc{Diag=ON} vs.\ \textsc{OFF} across \texttt{ERR\_SQL}, \texttt{EMPTY\_WRONG}, and \texttt{EMPTY\_RIGHT}. \textbf{(b)}~Source-cluster bootstrap 95\% CIs and exact DP $p_c$: \textsc{Gate-ErrOnly} vs.\ clean $k{=}0$ is significant across 51 families ($p_c{=}\ConeExpFiveEoPcl$) and 46 clusters ($p_c{=}0.03125$), whereas \textsc{Diag=ON} vs.\ \textsc{OFF} is unresolved ($p_c \ge 0.50$).}
+\Description{Two-panel plot showing disaggregated official repair rates across error and empty triggers in panel (a), and cluster-level 95 percent confidence intervals and exact permutation p-values for unfiltered-gold contrasts in panel (b).}
+\label{fig:exp5}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Unfiltered-gold diagnostic ablation ($N{=}450$, $n{=}1{,}800$ episodes; 18/450 = 4.00\% benchmark empty-gold tasks retained, gold execution $\le 3$\,s eligibility; official comparators). Compares exact DP cluster $p_c$ against unclustered episode $p_{\mathrm{ep}}$.}
+\label{tab:exp5}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrrl@{}}
+\toprule
+\textbf{Paired Contrast (Unfiltered Official)} & \textbf{Acc.\ A$\to$B (\%)} & \textbf{$\Delta$pp (Cluster CI)} & \textbf{W/L} & \textbf{Exact $p_c$} & \textbf{$p_{\mathrm{ep}}$} & \textbf{Cost / Mechanism} \\
+\midrule
+\ConeTableExpFiveRows
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Four frozen SQL instances illustrating how database runtime semantics govern execution gating, cluster inference, and reviewer fallbacks.}
+\label{tab:cases}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}llll>{\raggedright\arraybackslash}p{8.4cm}@{}}
+\toprule
+\textbf{Task (DB)} & \textbf{Model / Arm} & \textbf{Signal} & \textbf{Flip} & \textbf{Verified Database Mechanism} \\
+\midrule
+\texttt{local099} (\texttt{Db-IMDB}) & Kimi GP-1 & \texttt{ERR\_SQL} (\ConeDiagLocalNinetyNineGateS\,s) & $1{\to}0$ & Clean draft plans in \ConeDiagLocalNinetyNinePlanMs\,ms and passes officially (\ConeDiagLocalNinetyNineCompS\,s comparator); 6\,s local timeout triggers rewrite that fails. \\
+\texttt{spdev\_0222} (\texttt{flight\_2}) & DS EoE & \texttt{EMPTY\_ROWS} & $1{\to}0$ & Un-\texttt{TRIM}med draft matches defective empty gold ($1$); \texttt{TRIM} repair returns rows and loses (5 pooled losses on this task; 17/21 across 9 defective refs; 5.4m used \texttt{TRIM} initially and did not trigger). \\
+\texttt{bird\_04242} (\texttt{beer\_factory}) & DS / Kimi & \texttt{ERR\_SQL} & $0{\to}1$ & Unquoted reserved keyword \texttt{transaction} quoted under \textsc{Diag=ON} (Qwen stayed $0{\to}0$); with \texttt{legislator}, 7/7 wins lie in 2/13 DBs ($p_c{=}0.50$). \\
+\texttt{bird\_1136} (\texttt{european\_football\_2}) & Kimi Reviewer & Consensus & $1{\to}0$ & Passing G1 draft overwritten by unexecutable ellipsis \texttt{SELECT MAX(crossing)...}; deterministic fallback restores original ($1$). \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+To separate syntax/schema crashes from empty-result triggers without filtering empty-gold benchmarks, our 450-task unfiltered-gold panel (Table~\ref{tab:exp5}, Figure~\ref{fig:exp5}) holds the cached clean $k{=}0$ SQL, prompt template, temperature, and 1-call budget fixed across all 143 triggered episodes (39 \texttt{ERR\_SQL}, 68 \texttt{EMPTY\_WRONG}, and 36 \texttt{EMPTY\_RIGHT}), testing strictly against clean $k{=}0$ (with no \textsc{Free-Loop} arm).
+
+\paragraph{Error-Only Gating vs.\ Diagnostic Error Text.}
+Repairing only \texttt{ERR\_SQL} drafts ($2.2\%$ of drafts) improves official accuracy by $\ConeExpFiveEoDelta$\,pp ($63.06\% \to 63.78\%$, $13\text{W}/0\text{L}$, exact $p_c{=}\ConeExpFiveEoPcl$) across all 51 families and by $\ConeExpFiveEoClDelta$\,pp ($10\text{W}/0\text{L}$, exact $p_c{=}0.03125$) across the 46 known-reuse-corrected clusters, spending $+2.6\%$ accepted tokens ($905.2 \to 928.8$; $0/0$ diffs under \texttt{keep\_\allowbreak distinct=False} on BIRD and Spider~1). On the 39 crash episodes, \textsc{Diag=ON} rescues $13/39$ ($33.3\%$) vs.\ $6/39$ ($15.4\%$) for \textsc{OFF} ($7\text{W}/0\text{L}$, unclustered $p_{\mathrm{ep}}{=}0.016$). All 7 wins, however, originate in just 2 of the 13 crash-bearing databases---\texttt{beer\_factory} (4 wins on unquoted reserved-keyword table \texttt{transaction}) and \texttt{legislator} (3 wins on unquoted hyphenated identifiers)---giving exact cluster $p_c{=}0.50$, and $p_c{=}1.00$ ($4\text{W}/0\text{L}$ in one DB) after excluding the 5 prior-overlap databases. Across all 450 tasks, \textsc{Diag=ON} vs.\ \textsc{OFF} differs by $+0.28$\,pp ($p_c{=}0.586$; $+0.32$\,pp, $p_c{=}0.531$ on 46 clusters), and the preregistered 53-DB bootstrap $90\%$ TOST CI~\cite{schuirmann1987tost} is $[-0.33, +0.99]$\,pp, narrowly inside the $\pm 1$\,pp practical-equivalence margin for the full workload while remaining unresolved on crash episodes.
+
+\paragraph{Empty-Result Gating and Reference Quality.}
+Adding empty-result triggers (\textsc{Gate-ErrOrEmpty}) raises incremental repair tokens $3.9{\times}$ ($+2.6\% \to +10.2\%$ over clean $k{=}0$) for an unresolved official gain of $+0.39$\,pp ($20\text{W}/13\text{L}$, $p_c{=}0.426$; Spider~1.0 Dev $+0.00$\,pp, BIRD-Train $+0.38$\,pp, KaggleDBQA $+1.00$\,pp; Eq.~\ref{eq:empty_be} plug-in $\pi_{\mathrm{ER}}^\star{=}44.9\%$). Auditing all 18 empty-gold tasks uncovers 9 reference queries with whitespace, case, quoting, or predicate defects (e.g., leading spaces in Spider \texttt{flight\_2} airport codes), accounting for $17/21$ pooled \texttt{EMPTY\_RIGHT} losses across both diagnostic arms ($11/13$ under \textsc{Diag=ON}, $6/8$ under \textsc{Diag=OFF}). Excluding those 9 defective references ($N{=}441$) lifts empty-result gating to $+1.02$\,pp ($20\text{W}/2\text{L}$, exact $p_c{=}0.0078$), explaining why benchmark-tuned pipelines such as \textsc{MAC-SQL}~\cite{wang2025macsql} disable empty-row repair on Spider Dev while enabling it on BIRD.
+
+\paragraph{Retrospective SQLite Prepare-Stage Diagnostics and Concrete Failure Mechanisms (Table~\ref{tab:cases}).}
+Why does error-only gating show $13\text{W}/0\text{L}$ on the unfiltered panel yet produce an actual $1{\to}0$ regression on the held-out panel? A deterministic, read-only SQLite~\ConeDiagSqliteVer{} \texttt{EXPLAIN QUERY PLAN} audit of the frozen drafts (strictly a retrospective execution diagnostic, not a newly evaluated LLM policy) clarifies the mechanism. Across all 1,800 clean drafts in the unfiltered panel, \textbf{all 39/39 historical \texttt{ERR\_SQL} drafts fail before row scanning}: \ConeDiagExplainOpErr{} raise SQLite \texttt{OperationalError} (18 syntax errors, 10 missing columns, 5 unrecognized tokens, 3 \texttt{ORDER BY} placement errors, 1 missing table, and 1 missing function) and \ConeDiagExplainDrvErr{} is rejected by the Python \texttt{sqlite3} driver for containing multiple statements, while all \ConeDiagExplainNonErrOk/\ConeDiagExplainNonErrOk{} non-error drafts produce a query plan (median \ConeDiagExplainMedMs\,ms, p95 \ConeDiagExplainPnnMs\,ms excluding connection setup). By contrast, Kimi-K3.1-Pro's clean draft on \texttt{exp4\_\allowbreak sp2\_\allowbreak local099} (\texttt{Db-IMDB}) \emph{does} produce a valid 14-row query plan (\ConeDiagLocalNinetyNinePlanMs\,ms excl.\ connect) and passes official comparison (\ConeDiagLocalNinetyNineCompS\,s comparator wall time), yet hit the \ConeDiagLocalNinetyNineGateS\,s local execution check, triggered \texttt{ERR\_SQL}, and regressed to $0$ on repair (a second observed \texttt{ERR:SQL} $1{\to}0$ regression occurs on GPT-5.4-mini's \texttt{local029} under an 8\,s local check). Across all \ConeDiagPassingTriples{} officially passing SQL triples in our frozen score map, \ConeDiagTailOneN{} (\ConeDiagTailOnePct\%), \ConeDiagTailFiveN{} (\ConeDiagTailFivePct\%), and \ConeDiagTailSixN{} (\ConeDiagTailSixPct\%, max \ConeDiagTailMaxS\,s) record total comparator wall time $\ge 1$, $5$, and $6$\,s respectively; because comparator wall time wraps full evaluation (dual gold+predicted execution in BIRD and file/scoring overhead in Spider~2.0) and $84/\ConeDiagTailSixN$ triples $\ge 6$\,s concentrate in just two Spider~2.0 tasks (\texttt{local035}: 52; \texttt{local062}: 32; \ConeDiagTailSixTasks{} tasks total), this tail is \emph{not} a standalone query latency distribution or deployment false-trigger rate. Still, producing a query plan never certifies correctness, speed, or freedom from runtime errors; rather, this diagnostic audit identifies how short local timeouts overwrite valid slow queries even when prepare-stage planning succeeds. Table~\ref{tab:cases} collects four frozen SQL instances illustrating each runtime mechanism.
+
+%======================================================================
+\section{Decision 4: Diversity, Verification, and Routing}
+\label{sec:axis23}
+%======================================================================
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{../figures/fig4_c1_axis3_verify_risk.pdf}
+\caption{Consensus auditing and asymmetric risk on the core panel ($N{=}100$, official comparators). \textbf{(a)}~21 clean verification cells: reviewer capability gap $\Delta C$ tracks shared-error rescue ($\rho{=}\ConeRhoRescue$) but correlates weakly with net accuracy gain ($\rho{=}\ConeRhoNet$; 6/21 improve, 5 tie, 10 worsen). \textbf{(b)}~Asymmetric-risk Reliability Score $\RS(c)$: 3-model confirmation ($32/38 = \ConeRiskConfPrec\%$, Wilson CI $[69.6\%, 92.6\%]$) extends positive utility over Always-Abstain from $c^\star{=}\ConeRiskDirectCstar$ (Direct Astra) to $c^\star{=}\ConeRiskConfCstar$, above which always abstaining wins.}
+\Description{Two-panel plot showing reviewer capability gap versus rescue and net gain across 21 clean verification cells in panel (a), and Reliability Score versus wrong-answer penalty comparing Direct Astra, 2-model agreement, and 3-model confirmation in panel (b).}
+\label{fig:axis3}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{All eight \textsc{Route-$D_0$} pairings on the high-disagreement core panel ($N{=}100$, \ConeCoreFams{} source families, official scores). Because $p_{\mathrm{esc}} \in [49\%, 67\%]$ and $\omega_{\mathrm{ctx}} \in [1.67, 1.94]$, every route costs $+8.9\%$--$42.0\%$ more uncached at $\kappa{=}10$ than calling the frontier model directly, with unresolved cluster accuracy deltas ($p_c \ge 0.28$).}
+\label{tab:exp3b}
+\footnotesize
+\setlength{\tabcolsep}{5.5pt}
+\begin{tabular}{@{}lrrrrrrl@{}}
+\toprule
+\textbf{\textsc{Route-$D_0$} Pairing ($N{=}100$)} & \textbf{Route} & \textbf{Direct ($\Delta$, $p_c$)} & \textbf{$p_{\mathrm{esc}}$} & \textbf{$\omega_{\mathrm{ctx}}$} & \textbf{$p\omega$} & \textbf{Cost ($\kappa{=}10$)} & \textbf{$\kappa_{\mathrm{BE}}$} \\
+\midrule
+\ConeTableExpThreeBRows
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\paragraph{Bidirectional Diversity vs.\ Upgrades and Selection Loss.}
+We compare cross-family conditional rescue $q_2(A{\to}B)$ against the first drafter's same-model redraw rate $\bar{q}_2(A{\to}A)$ (1 redraw on core; mean of 2 redraws on held-out). Under official scores on the held-out panel (Figure~\ref{fig:exp4}b), pairing a weaker or lower-variance first drafter with a different family yields high forward ratios (\texttt{DS}$\to$\texttt{Kimi}: $\ConeBidirDsKimi{\times}$; \texttt{5.4m}$\to$\texttt{Kimi}: $\ConeBidirMiniKimi{\times}$), but swapping the first drafter reverses \texttt{Kimi}$\to$\texttt{5.4m} to $\ConeBidirKimiMini{\times}$, \texttt{Kimi}$\to$\texttt{DS} to $\ConeBidirKimiDs{\times}$, and \texttt{Qwen}$\to$\texttt{DS} to $\ConeBidirQwenDs{\times}$ (consistent with core: \texttt{DS}$\to$\texttt{Kimi} $\ConeExpTwoDsKimi{\times}$ vs.\ reverse $\ConeExpTwoKimiDs{\times}$). Under faithful first-candidate executable-nonempty selection, ordered pairs still lose $\ConeExpFourSelMin$--$\ConeExpFourSelMax$\,pp below oracle union ($2.50$\,pp on \texttt{HetBo3}), demonstrating that oracle union coverage overstates deployable ensemble gains.
+
+\paragraph{Consensus Auditing: Strong Rescue, Weak Net Gain.}
+Across the 21 same-protocol clean verification cells on the core panel (7 officially calibrated reviewers $\times$ $\{G_1, G_2, G_{2c}\}$, excluding mixed-correctness fingerprint collision \texttt{bird\_80}), official shared-error rescue correlates strongly with reviewer capability gap $\Delta C = C_R - \bar{C}_G$ (tied-rank Spearman $\rho{=}\ConeRhoRescue$, Figure~\ref{fig:axis3}a). Raw net accuracy gain, however, correlates weakly ($\rho{=}\ConeRhoNet$): 6 cells improve, 5 tie, and 10 worsen because reviewers overwrite initially correct consensus drafts, often with unexecutable shortcuts such as \texttt{bird\_1136}'s ellipsis truncation (Table~\ref{tab:cases}). Enforcing deterministic executable-original fallback improves the split to $8/7/6$ ($\rho{=}0.230$) without eliminating semantic overwrites.
+
+\paragraph{High-Disagreement Routing Economics and Asymmetric Risk.}
+On the harder core analytical tasks (Table~\ref{tab:exp3b}), disagreement remains high ($p_{\mathrm{esc}} \in [49\%, 67\%]$) and escalation context multiplies frontier tokens by $\omega_{\mathrm{ctx}} \in [1.67, 1.94]$, pushing $p_{\mathrm{esc}}\omega_{\mathrm{ctx}}$ to $0.86$--$1.18$. Every \textsc{Route-$D_0$} pairing therefore costs $+8.9\%$--$42.0\%$ more uncached at $\kappa{=}10$ than calling the frontier model directly (4 of 8 routes satisfy $p_{\mathrm{esc}}\omega_{\mathrm{ctx}} \ge 1$ and never break even uncached), with statistically unresolved cluster accuracy deltas ($p_c \in [0.28, 1.00]$). Under asymmetric wrong-answer penalties $c > 0$ (Figure~\ref{fig:axis3}b), Direct \texttt{GPT-6.2-Astra} ($68.0\%$) yields $\RS(c) = 68 - 32c$ (positive for $c < 2.125$), executable-nonempty 2-model agreement ($G_{2c}$) achieves $36/47 = 76.6\%$, and 3-model confirmation ($G_{2c}$ + \texttt{Astra}, $38\%$ coverage, $32/38 = \ConeRiskConfPrec\%$, Wilson CI $[69.6\%, 92.6\%]$) yields $\RS(c) = 32 - 6c$. Confirmation is therefore positive for every $0 < c < 16/3 \approx 5.33$, beats Direct Astra for every $c > 18/13 \approx 1.39$ (scoring $20$ vs.\ $4$ at $c{=}2$), remains positive while Direct Astra turns negative on $(2.13, 5.33)$, and loses to Always-Abstain above $c^\star{=}\ConeRiskConfCstar$.
+
+%======================================================================
+\section{Related Work}
+\label{sec:related}
+%======================================================================
+
+\paragraph{Text-to-SQL Harnesses and Self-Debugging.}
+Execution-guided SQL systems such as \textsc{Self-Debug}~\cite{chen2024selfdebug}, \textsc{MAC-SQL}~\cite{wang2025macsql}, and \textsc{CHASE-SQL}~\cite{pourreza2025chasesql} combine schema linking, multi-turn SQLite probing, error-message repair, and multi-candidate reranking across Spider~\cite{yu2018spider}, KaggleDBQA~\cite{lee2021kaggledbqa}, BIRD~\cite{li2023bird}, EHRSQL~\cite{lee2024ehrsql2024}, and Spider~2.0~\cite{lei2025spider2}. Because these components are typically evaluated bundled together, it is hard to tell whether accuracy comes from runtime error text, retry timing, or model strength. Our matched-trigger blind controls (\textsc{Gated-Blind-1}) and unfiltered-gold ablations rule out the assumption that verbatim SQLite error text universally drives repair gains and isolate empty-gold reference defects that confound empty-result retries. Separately, our concurrent submission \textsc{IntentGuard}~\cite{huang2027intentguard} (under submission to PVLDB Vol.~20) develops an online PostgreSQL~16 AST contract verifier for \texttt{SQLSTATE 57014} timeout recovery; by contrast, the present EA\&B study performs an orthogonal offline empirical audit of test-time compute allocation, execution-gated retries, multi-model ensembles, and source-family evaluation methodology across five public SQLite benchmarks.
+
+\paragraph{Test-Time Compute Scaling and Multi-Agent Scaffolding.}
+Recent work shows that repeated sampling and verification can rival parameter scaling~\cite{snell2025scaling,brown2024large,wang2023selfconsistency}, but also identifies resampling ceilings~\cite{stroebl2024flaws}, weak token--accuracy correlation~\cite{zhang2026efc}, cross-component scaffold interference~\cite{pan2026harnesstax,ding2026harnessdelta,liu2026cci}, and diminishing or negative multi-agent returns~\cite{kim2025sas,bertalanic2026ringelmann,begin2026monoculture,samway2026teams}. Compared to in-loop agent scaffolds~\cite{yao2023react,shinn2023reflexion}, our results show that decoupling drafting from external execution gating captures retry gains while cutting tokens roughly in half, whereas bidirectional swaps and complete 36-arm frontiers rule out claims that multi-model ensembles automatically beat strong single-model baselines.
+
+\paragraph{LLM Routing, Cascading, and Clustered Inference.}
+Cascade and routing systems such as \textsc{FrugalGPT}~\cite{chen2024frugalgpt}, \textsc{RouteLLM}~\cite{ong2025routellm}, and \textsc{MoA}~\cite{wang2025moa} trade cheap drafts against frontier escalation. Equation~\eqref{eq:cost} and our core-vs.-held-out contrast show that uncached disagreement routing fails to break even whenever task disagreement pushes $p_{\mathrm{esc}}\omega_{\mathrm{ctx}} \ge 1$. Methodologically, applying source-family cluster permutation inference~\cite{kish1965survey} and practical equivalence testing~\cite{schuirmann1987tost} rather than unclustered episode tests~\cite{mcnemar1947note} prevents single-schema clusters (such as \texttt{beer\_factory} and \texttt{legislator}) from being misread as general system gains.
+
+%======================================================================
+\section{Limitations, Operational Guidance, and Conclusion}
+\label{sec:limits}
+%======================================================================
+
+\paragraph{Limitations.}
+Four caveats limit these findings. First, all evaluations run on a single engine (SQLite); engines with different concurrency, cost models, or open-ended non-executable tasks may exhibit different retry economics. Second, recorded token counts cover accepted API responses only (the shared client allowed up to 5 outer retry attempts without per-attempt billing logs), so token deltas do not certify vendor invoices; held-out multi-model latencies are component-reconstructed and omit 78 untimed post-arbiter fallback checks. Third, the held-out Spider~1.0 Test slice favored hard and extra-hard non-empty queries, motivating our unfiltered-gold ablation (which still retains a gold $\le 3$\,s eligibility cap). Fourth, because \texttt{ERR\_SQL} fires on only $2.2\%$ of unfiltered drafts ($39/1{,}800$), cluster-powered separation of verbatim error text from blind retry requires a larger multi-schema crash corpus.
+
+\paragraph{Operational Guidance.}
+For frozen-weight SQL agents operating under budgets comparable to our cohorts: (i)~prefer external single-step execution gating (\textsc{Gate-Probe-1}, \textsc{Gated-Blind-1}, or \textsc{Gate-ErrOnly}) over unconditioned \textsc{Free-Loop} probing, while aligning local gate timeouts with downstream execution caps (and separating prepare-stage checks from slow-query timeouts) to prevent $1{\to}0$ slow-query regressions; (ii)~benchmark strong single-model clean and gated baselines before deploying multi-model ensembles; (iii)~audit empty-reference validity via Eq.~\eqref{eq:empty_be} before enabling empty-result retries and do not assume error text beats a triggered blind retry; and (iv)~measure $(p_{\mathrm{esc}}, \omega_{\mathrm{ctx}})$ via Eq.~\eqref{eq:cost} before deploying uncached disagreement routing, guard every consensus reviewer with executable-original fallback, and reserve 3-model confirmation for wrong-answer penalties $c \in (1.39, 5.33)$ while abstaining above $c{=}5.33$.
+
+\paragraph{Conclusion.}
+Across \ConeUniqueSqls{} distinct SQL triples evaluated with unmodified official comparison functions and exact dynamic-programming source-cluster inference, the most consistent test-time compute gain for frozen-weight SQL agents comes from deciding \emph{when} to retry via external single-step execution gating rather than running unconditioned multi-turn probe loops ($-45\%$ to $-59\%$ accepted tokens and $+4.8$ to $+8.5$\,pp over \textsc{Free-Loop}, largest $p_c \approx 0.0073$). By contrast, single-model baseline strength, local-vs.-official timeout alignment, empty-reference validity, and workload disagreement govern whether error diagnostics, multi-model ensembles, or uncached routing improve over clean drafting in deployment.
+
+%======================================================================
+\section{Official-Comparator Audit and Reproducibility}
+\label{sec:repro}
+%======================================================================
+
+Table~\ref{tab:audit} reports the full 8-stratum zero-API-cost re-scoring audit across all 16 prospective caches (11,867 comparable non-routing rows plus 360 held-out routing rows using raw/fallback columns; \ConeUniqueSqls{} distinct non-empty \texttt{(domain, task, SQL)} triples, $8{,}348$ distinct SQL strings).
+
+\begin{table*}[t]
+\centering
+\caption{Zero-API-cost official-comparator audit across all 16 prospective caches. Removing the legacy 12\,s double-execution wrapper flips all $8/8$ valid \texttt{local062} and \texttt{local035} Spider~2.0-Lite queries from $0 \to 1$.}
+\label{tab:audit}
+\footnotesize
+\setlength{\tabcolsep}{5.5pt}
+\begin{tabular}{@{}lrrrrrl@{}}
+\toprule
+\textbf{Benchmark Stratum} & \textbf{Rows} & \textbf{Old $=1$} & \textbf{Off.\ $=1$} & \textbf{Flips ($1{\to}0 / 0{\to}1$)} & \textbf{T.O.} & \textbf{Official Comparator (Cap)} \\
+\midrule
+\ConeTableAuditRows
+\bottomrule
+\end{tabular}
+\end{table*}
+
+All 16 raw JSONL caches (12,227 prospective rows), the manifest path-anonymization bridge (\texttt{data/\allowbreak MANIFEST\_\allowbreak ANONYMIZATION\_\allowbreak BRIDGE.json}, confirming zero non-\texttt{db\_path} differences from the preregistered manifests), the read-only DBMS diagnostic ledger (\texttt{results/\allowbreak c1\_\allowbreak dbms\_\allowbreak diagnostics.json}), and zero-API-cost replay scripts are bundled in the reproducibility artifact archive:
+\begin{itemize}[leftmargin=1.25em,itemsep=1.5pt,topsep=2pt]
+\item Official score map (\ConeUniqueSqls{} distinct \texttt{(domain, task, SQL)} triples; $8{,}348$ distinct SQLs): \texttt{\small results/c1\_official\_sql\_score\_map.json}.
+\item Full rescore audit (904.8\,s wall time):\\ \texttt{\small results/c1\_full\_official\_rescore\_audit.json}.
+\item Canonical exact-DP cluster metrics:\\ \texttt{\small results/c1\_canonical\_official\_metrics.json}.
+\item Read-only SQLite \texttt{EXPLAIN} diagnostic ledger:\\ \texttt{\small results/c1\_dbms\_diagnostics.json}.
+\item Replay, diagnostic, and figure scripts:\\
+  \texttt{\small scripts/rescore\_c1\_all\_official.py},\\
+  \texttt{\small scripts/compute\_c1\_dbms\_diagnostics.py},\\
+  \texttt{\small scripts/recompute\_c1\_official\_metrics.py},\\
+  \texttt{\small scripts/build\_c1\_tables\_and\_figures.py}.
+\end{itemize}
+Replaying \texttt{\small recompute\_\allowbreak c1\_\allowbreak official\_\allowbreak metrics.py} and \texttt{\small build\_\allowbreak c1\_\allowbreak tables\_\allowbreak and\_\allowbreak figures.py} from the frozen score map and diagnostic ledger deterministically regenerates \texttt{\small paper/\allowbreak c1\_\allowbreak official\_\allowbreak macros.tex} and all 4 TrueType Type-42 PDF figures at zero API cost (re-running the official rescorer or SQLite \texttt{EXPLAIN} script from scratch requires the external public benchmark SQLite databases and official evaluator repositories).
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}

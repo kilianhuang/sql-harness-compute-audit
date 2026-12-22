@@ -1,0 +1,304 @@
+{
+  "schema_version": "1.0",
+  "methods": [
+    {
+      "method_id": "M001",
+      "name": "Exact DP source-cluster sign-flip permutation test on deduplicated source families (retrospective inference correction applied to preregistered contrasts)",
+      "analysis_intent": "confirmatory",
+      "protocol_status": "post_hoc",
+      "outcome_ids": [
+        "O001",
+        "O002",
+        "O003",
+        "O004"
+      ]
+    },
+    {
+      "method_id": "M002",
+      "name": "53-DB bootstrap 90% TOST equivalence test (+/-1 pp)",
+      "analysis_intent": "confirmatory",
+      "protocol_status": "prespecified",
+      "outcome_ids": [
+        "O005"
+      ]
+    },
+    {
+      "method_id": "M003",
+      "name": "Read-only SQLite EXPLAIN QUERY PLAN and comparator-tail diagnostic",
+      "analysis_intent": "exploratory",
+      "protocol_status": "post_hoc",
+      "outcome_ids": [
+        "O006",
+        "O007"
+      ]
+    }
+  ],
+  "numeric_facts": [
+    {
+      "fact_id": "N001",
+      "concept": "core_gp1_vs_fl_delta_pp",
+      "section": "Abstract",
+      "analysis_set": "Core_28fam_n400",
+      "value": 8.5,
+      "unit": "pp",
+      "sample_size": 400,
+      "numerator": null,
+      "denominator": null,
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "fact_id": "N002",
+      "concept": "core_gp1_vs_fl_delta_pp",
+      "section": "Section4",
+      "analysis_set": "Core_28fam_n400",
+      "value": 8.5,
+      "unit": "pp",
+      "sample_size": 400,
+      "numerator": null,
+      "denominator": null,
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "fact_id": "N003",
+      "concept": "heldout_disjoint_gp1_vs_fl_delta_pp",
+      "section": "Abstract",
+      "analysis_set": "HeldOut_Disjoint_45fam_n464",
+      "value": 5.17,
+      "unit": "pp",
+      "sample_size": 464,
+      "numerator": null,
+      "denominator": null,
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "fact_id": "N004",
+      "concept": "heldout_disjoint_gp1_vs_fl_delta_pp",
+      "section": "Section5",
+      "analysis_set": "HeldOut_Disjoint_45fam_n464",
+      "value": 5.17,
+      "unit": "pp",
+      "sample_size": 464,
+      "numerator": null,
+      "denominator": null,
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "fact_id": "N005",
+      "concept": "unseen_sp1_gp1_vs_fl_delta_pp",
+      "section": "Abstract",
+      "analysis_set": "UnseenSP1_39DB_n400",
+      "value": 5.0,
+      "unit": "pp",
+      "sample_size": 400,
+      "numerator": null,
+      "denominator": null,
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "fact_id": "N006",
+      "concept": "unseen_sp1_gp1_vs_fl_delta_pp",
+      "section": "Section5",
+      "analysis_set": "UnseenSP1_39DB_n400",
+      "value": 5.0,
+      "unit": "pp",
+      "sample_size": 400,
+      "numerator": null,
+      "denominator": null,
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "fact_id": "N007",
+      "concept": "kimi_gb1_acc_pct",
+      "section": "Abstract",
+      "analysis_set": "HeldOut_120_Kimi",
+      "value": 74.17,
+      "unit": "%",
+      "sample_size": 120,
+      "numerator": 89,
+      "denominator": 120,
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "fact_id": "N008",
+      "concept": "kimi_gb1_acc_pct",
+      "section": "Section5",
+      "analysis_set": "HeldOut_120_Kimi",
+      "value": 74.17,
+      "unit": "%",
+      "sample_size": 120,
+      "numerator": 89,
+      "denominator": 120,
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "fact_id": "N009",
+      "concept": "exp5_err_only_delta_pp",
+      "section": "Abstract",
+      "analysis_set": "Exp5_51fam_n1800",
+      "value": 0.72,
+      "unit": "pp",
+      "sample_size": 1800,
+      "numerator": null,
+      "denominator": null,
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "fact_id": "N010",
+      "concept": "exp5_err_only_delta_pp",
+      "section": "Section6",
+      "analysis_set": "Exp5_51fam_n1800",
+      "value": 0.72,
+      "unit": "pp",
+      "sample_size": 1800,
+      "numerator": null,
+      "denominator": null,
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "fact_id": "N011",
+      "concept": "exp5_explain_err_rejected",
+      "section": "Section6",
+      "analysis_set": "Exp5_ERR_SQL_39",
+      "value": 39,
+      "unit": "count",
+      "sample_size": 39,
+      "numerator": 39,
+      "denominator": 39,
+      "evidence_ids": [
+        "E002"
+      ]
+    },
+    {
+      "fact_id": "N012",
+      "concept": "comparator_tail_ge6s_triples",
+      "section": "Section6",
+      "analysis_set": "Passing_SQL_Triples_4476",
+      "value": 91,
+      "unit": "count",
+      "sample_size": 4476,
+      "numerator": 91,
+      "denominator": 4476,
+      "evidence_ids": [
+        "E002"
+      ]
+    }
+  ],
+  "results": [
+    {
+      "result_id": "R001",
+      "method_id": "M001",
+      "outcome_id": "O001",
+      "analysis_intent": "confirmatory",
+      "sample_size": 400,
+      "reported_sections": [
+        "Abstract",
+        "Section4"
+      ],
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "result_id": "R002",
+      "method_id": "M001",
+      "outcome_id": "O002",
+      "analysis_intent": "confirmatory",
+      "sample_size": 464,
+      "reported_sections": [
+        "Abstract",
+        "Section5"
+      ],
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "result_id": "R003",
+      "method_id": "M001",
+      "outcome_id": "O003",
+      "analysis_intent": "confirmatory",
+      "sample_size": 400,
+      "reported_sections": [
+        "Abstract",
+        "Section5"
+      ],
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "result_id": "R004",
+      "method_id": "M001",
+      "outcome_id": "O004",
+      "analysis_intent": "confirmatory",
+      "sample_size": 1800,
+      "reported_sections": [
+        "Abstract",
+        "Section6"
+      ],
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "result_id": "R005",
+      "method_id": "M002",
+      "outcome_id": "O005",
+      "analysis_intent": "confirmatory",
+      "sample_size": 1800,
+      "reported_sections": [
+        "Abstract",
+        "Section6"
+      ],
+      "evidence_ids": [
+        "E001"
+      ]
+    },
+    {
+      "result_id": "R006",
+      "method_id": "M003",
+      "outcome_id": "O006",
+      "analysis_intent": "exploratory",
+      "sample_size": 1800,
+      "reported_sections": [
+        "Section6"
+      ],
+      "evidence_ids": [
+        "E002"
+      ]
+    },
+    {
+      "result_id": "R007",
+      "method_id": "M003",
+      "outcome_id": "O007",
+      "analysis_intent": "exploratory",
+      "sample_size": 4476,
+      "reported_sections": [
+        "Section6"
+      ],
+      "evidence_ids": [
+        "E002"
+      ]
+    }
+  ]
+}

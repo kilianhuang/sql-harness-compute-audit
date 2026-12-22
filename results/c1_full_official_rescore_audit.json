@@ -1,0 +1,435 @@
+{
+  "evaluators": {
+    "bird": "AlibabaResearch/DAMO-ConvAI@dec31ae3 (sha256:2f591e559dc2d97e; bare execute_sql, 35s parent kill)",
+    "spider_and_kaggledbqa": "taoyds/test-suite-sql-eval@14784c3546 (sha256:29d034db28904490; nominal 60s helper, 65s parent kill)",
+    "spider2_lite": "official evaluate_single_sql_instance (single-exec, 65s parent kill, zero 12s pre-exec cut)",
+    "ehrsql_mimic": "ehrsql-2024/scoring_program/scoring_utils.py via project adapter (35s parent kill, no inner 30s timeout)"
+  },
+  "n_unique_sqls_scored": 8420,
+  "wall_sec": 904.82,
+  "total_final_sql_diffs": 199,
+  "codex_spider2_12s_counterexamples": [
+    {
+      "file": "exp1c_gate_probe_v2.jsonl",
+      "model": "DeepSeek-V4-Flash",
+      "uid": "local062",
+      "old_score": 0,
+      "official_score": 1,
+      "status": "ok",
+      "ms": 8445.65
+    },
+    {
+      "file": "exp1c_gate_probe_v2.jsonl",
+      "model": "DeepSeek-V4-Flash",
+      "uid": "local035",
+      "old_score": 0,
+      "official_score": 1,
+      "status": "ok",
+      "ms": 13434.27
+    },
+    {
+      "file": "exp1c_gate_probe_v2.jsonl",
+      "model": "GPT-5.4-mini",
+      "uid": "local035",
+      "old_score": 0,
+      "official_score": 1,
+      "status": "ok",
+      "ms": 9627.61
+    },
+    {
+      "file": "exp1c_gate_probe_v2.jsonl",
+      "model": "GPT-5.4-mini",
+      "uid": "local062",
+      "old_score": 0,
+      "official_score": 1,
+      "status": "ok",
+      "ms": 8490.19
+    },
+    {
+      "file": "exp1c_gate_probe_v2.jsonl",
+      "model": "Kimi-K3.1-Pro",
+      "uid": "local062",
+      "old_score": 0,
+      "official_score": 1,
+      "status": "ok",
+      "ms": 9131.38
+    },
+    {
+      "file": "exp1c_gate_probe_v2.jsonl",
+      "model": "Kimi-K3.1-Pro",
+      "uid": "local035",
+      "old_score": 0,
+      "official_score": 1,
+      "status": "ok",
+      "ms": 9748.87
+    },
+    {
+      "file": "exp1c_gate_probe_v2.jsonl",
+      "model": "GPT-5.4",
+      "uid": "local062",
+      "old_score": 0,
+      "official_score": 1,
+      "status": "ok",
+      "ms": 11534.41
+    },
+    {
+      "file": "exp1c_gate_probe_v2.jsonl",
+      "model": "GPT-5.4",
+      "uid": "local035",
+      "old_score": 0,
+      "official_score": 1,
+      "status": "ok",
+      "ms": 11734.42
+    }
+  ],
+  "by_file_and_domain": {
+    "exp1_probe_cap_sweep_v2.jsonl": {
+      "spider2": {
+        "n": 950,
+        "old_1": 464,
+        "off_1": 494,
+        "diffs": 30,
+        "old1_off0": 0,
+        "old0_off1": 30,
+        "timeouts": 16
+      },
+      "bird": {
+        "n": 950,
+        "old_1": 477,
+        "off_1": 477,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 1
+      }
+    },
+    "exp1b_astra_forced1probe.jsonl": {
+      "bird": {
+        "n": 15,
+        "old_1": 7,
+        "off_1": 7,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 0
+      },
+      "mimic": {
+        "n": 33,
+        "old_1": 17,
+        "off_1": 27,
+        "diffs": 10,
+        "old1_off0": 0,
+        "old0_off1": 10,
+        "timeouts": 0
+      }
+    },
+    "exp1c_gate_probe_v2.jsonl": {
+      "spider2": {
+        "n": 200,
+        "old_1": 108,
+        "off_1": 116,
+        "diffs": 8,
+        "old1_off0": 0,
+        "old0_off1": 8,
+        "timeouts": 3
+      },
+      "bird": {
+        "n": 200,
+        "old_1": 118,
+        "off_1": 118,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 0
+      }
+    },
+    "exp1d_ddl_only_ablation_v2.jsonl": {
+      "spider2": {
+        "n": 200,
+        "old_1": 90,
+        "off_1": 95,
+        "diffs": 5,
+        "old1_off0": 0,
+        "old0_off1": 5,
+        "timeouts": 8
+      },
+      "bird": {
+        "n": 200,
+        "old_1": 94,
+        "off_1": 94,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 0
+      }
+    },
+    "exp1e_astra_unselected_factorial_v2.jsonl": {
+      "spider2": {
+        "n": 125,
+        "old_1": 98,
+        "off_1": 103,
+        "diffs": 5,
+        "old1_off0": 0,
+        "old0_off1": 5,
+        "timeouts": 2
+      },
+      "bird": {
+        "n": 125,
+        "old_1": 80,
+        "off_1": 80,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 4
+      }
+    },
+    "exp2_clean_k0_diversity_v2.jsonl": {
+      "spider2": {
+        "n": 600,
+        "old_1": 259,
+        "off_1": 276,
+        "diffs": 17,
+        "old1_off0": 0,
+        "old0_off1": 17,
+        "timeouts": 16
+      },
+      "bird": {
+        "n": 600,
+        "old_1": 334,
+        "off_1": 334,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 2
+      }
+    },
+    "exp2_diversity_short_horizon_v2.jsonl": {
+      "spider2": {
+        "n": 450,
+        "old_1": 157,
+        "off_1": 171,
+        "diffs": 14,
+        "old1_off0": 0,
+        "old0_off1": 14,
+        "timeouts": 16
+      },
+      "bird": {
+        "n": 450,
+        "old_1": 218,
+        "off_1": 218,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 3
+      }
+    },
+    "exp3a_gap_matrix_v2.jsonl": {
+      "bird": {
+        "n": 1057,
+        "old_1": 716,
+        "off_1": 716,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 0
+      },
+      "spider2": {
+        "n": 203,
+        "old_1": 142,
+        "off_1": 142,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 0
+      },
+      "mimic": {
+        "n": 335,
+        "old_1": 75,
+        "off_1": 139,
+        "diffs": 64,
+        "old1_off0": 0,
+        "old0_off1": 64,
+        "timeouts": 0
+      }
+    },
+    "exp3b_minprobe_route_v2.jsonl": {
+      "bird": {
+        "n": 142,
+        "old_1": 58,
+        "off_1": 58,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 0
+      },
+      "spider2": {
+        "n": 306,
+        "old_1": 210,
+        "off_1": 223,
+        "diffs": 13,
+        "old1_off0": 0,
+        "old0_off1": 13,
+        "timeouts": 11
+      }
+    },
+    "exp4_blind_resamples.jsonl": {
+      "spider2_unseen": {
+        "n": 160,
+        "old_1": 26,
+        "off_1": 26,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 5
+      },
+      "spider1_test_unseen": {
+        "n": 800,
+        "old_1": 650,
+        "off_1": 651,
+        "diffs": 1,
+        "old1_off0": 0,
+        "old0_off1": 1,
+        "timeouts": 0
+      }
+    },
+    "exp4_free_loop_k2.jsonl": {
+      "spider2_unseen": {
+        "n": 80,
+        "old_1": 14,
+        "off_1": 14,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 1
+      },
+      "spider1_test_unseen": {
+        "n": 400,
+        "old_1": 299,
+        "off_1": 300,
+        "diffs": 1,
+        "old1_off0": 0,
+        "old0_off1": 1,
+        "timeouts": 0
+      }
+    },
+    "exp4_gate_probe.jsonl": {
+      "spider1_test_unseen": {
+        "n": 500,
+        "old_1": 412,
+        "off_1": 412,
+        "diffs": 2,
+        "old1_off0": 1,
+        "old0_off1": 1,
+        "timeouts": 0
+      },
+      "spider2_unseen": {
+        "n": 100,
+        "old_1": 28,
+        "off_1": 28,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 1
+      }
+    },
+    "exp4_k0_drafts.jsonl": {
+      "spider2_unseen": {
+        "n": 100,
+        "old_1": 23,
+        "off_1": 24,
+        "diffs": 1,
+        "old1_off0": 0,
+        "old0_off1": 1,
+        "timeouts": 2
+      },
+      "spider1_test_unseen": {
+        "n": 500,
+        "old_1": 408,
+        "off_1": 408,
+        "diffs": 2,
+        "old1_off0": 1,
+        "old0_off1": 1,
+        "timeouts": 0
+      }
+    },
+    "exp4_route_d0_astra.jsonl": {
+      "spider2_unseen": {
+        "n": 60,
+        "old_1": 0,
+        "off_1": 0,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 0
+      },
+      "spider1_test_unseen": {
+        "n": 300,
+        "old_1": 0,
+        "off_1": 0,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 0
+      }
+    },
+    "exp5_diag_ablation.jsonl": {
+      "bird_train_unseen": {
+        "n": 146,
+        "old_1": 67,
+        "off_1": 67,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 0
+      },
+      "kaggledbqa_unseen": {
+        "n": 68,
+        "old_1": 13,
+        "off_1": 13,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 0
+      },
+      "spider1_dev_unseen": {
+        "n": 72,
+        "old_1": 27,
+        "off_1": 27,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 0
+      }
+    },
+    "exp5_k0_drafts.jsonl": {
+      "bird_train_unseen": {
+        "n": 800,
+        "old_1": 512,
+        "off_1": 512,
+        "diffs": 0,
+        "old1_off0": 0,
+        "old0_off1": 0,
+        "timeouts": 0
+      },
+      "kaggledbqa_unseen": {
+        "n": 400,
+        "old_1": 156,
+        "off_1": 157,
+        "diffs": 7,
+        "old1_off0": 3,
+        "old0_off1": 4,
+        "timeouts": 3
+      },
+      "spider1_dev_unseen": {
+        "n": 600,
+        "old_1": 449,
+        "off_1": 466,
+        "diffs": 19,
+        "old1_off0": 1,
+        "old0_off1": 18,
+        "timeouts": 0
+      }
+    }
+  },
+  "includes_fallback_sql": true
+}
