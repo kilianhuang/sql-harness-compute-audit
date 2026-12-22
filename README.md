@@ -68,15 +68,22 @@ All five benchmarks are unmodified third-party public SQLite datasets and offici
 - **Spider 2.0-Lite**: Official `evaluate_single_sql_instance` (single execution, `65 s` parent kill)
 - **EHRSQL-2024 MIMIC-IV**: Official `scoring_utils.py` via project adapter (`35 s` parent kill; no separate inner `30 s` timeout)
 
-Once the public SQLite databases and official evaluator repositories are placed locally, set the environment variables and run:
+Once the public SQLite databases and unmodified official evaluator repositories are placed locally, set the environment variables and run the self-contained rescorer (zero external author helper modules required):
 ```bash
 export C1_OFFICIAL_EVAL_DIR=/path/to/official_evaluators
-export C1_HS_DML_DIR=/path/to/bird_and_spider2_bundle
+export C1_BIRD_DEV_DIR=/path/to/bird_dev_data
+export C1_SPIDER2_DIR=/path/to/Spider2/spider2-lite
 export C1_EHRSQL_DIR=/path/to/ehrsql-2024
-python3 scripts/rescore_c1_all_official.py
-
 export C1_DATA_ROOT=/path/to/exp5_and_spider1_root
-export C1_SPIDER2_ROOT=/path/to/spider2_root
+
+# Primary score map (keep_distinct=True)
+python3 scripts/rescore_c1_all_official.py --keep-distinct true
+
+# Spider 1.0 CLI-default sensitivity (keep_distinct=False)
+python3 scripts/rescore_c1_all_official.py --keep-distinct false --domains spider1_test_unseen,spider1_dev_unseen
+
+# Read-only SQLite EXPLAIN QUERY PLAN & comparator-tail diagnostics
+export C1_SPIDER2_ROOT=/path/to/parent_of_Spider2
 python3 scripts/compute_c1_dbms_diagnostics.py
 ```
 

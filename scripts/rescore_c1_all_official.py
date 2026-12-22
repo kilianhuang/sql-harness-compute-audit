@@ -1,23 +1,38 @@
 #!/usr/bin/env python3
-"""Zero-API-cost, Unmodified Official-Comparator Rescorer for Harness-Compute-Allocation.
+"""Self-contained, Unmodified Official-Comparator Rescorer for Harness-Compute-Allocation.
 
 Re-scores ALL distinct `(domain, uid, sql)` triples across ALL 16 prospective JSONL caches
-(both `final_sql` and first-repair `rep1_sql`, plus routing `fallback_sql`) using
-unmodified official comparison functions under explicit parent process-kill caps:
-  - BIRD (`bird`, `bird_train_unseen`): AlibabaResearch/DAMO-ConvAI@dec31ae3 (bare `execute_sql`, 35s parent kill)
+(both `final_sql` and first-repair `rep1_sql`, plus routing `fallback_sql`) using ONLY
+unmodified upstream official comparison functions under explicit parent process-kill caps
+(zero unbundled author helper modules required):
+  - BIRD (`bird`, `bird_train_unseen`): AlibabaResearch/DAMO-ConvAI@dec31ae3
+      (bare `execute_sql`, 35s parent kill)
   - Spider 1.0 (`spider1_test_unseen`, `spider1_dev_unseen`) & KaggleDBQA (`kaggledbqa_unseen`):
-      taoyds/test-suite-sql-eval@14784c3546 (`eval_exec_match`, nominal 60s helper, 65s parent kill)
+      taoyds/test-suite-sql-eval@14784c3546 (`eval_exec_match`, nominal 60s helper,
+      65s parent kill; `--keep-distinct true` primary or `--keep-distinct false` sensitivity)
   - Spider 2.0-Lite (`spider2`, `spider2_unseen`): official `evaluate_single_sql_instance`
-      as a single execution with 65s parent kill (no 12s double-exec wrapper, recovering local062 & local035)
+      as a single execution with 65s parent kill (no 12s double-exec wrapper)
   - EHRSQL-2024 MIMIC-IV (`mimic`): official `ehrsql-2024/scoring_program/scoring_utils.py`
-      via project adapter (35s parent kill, no separate inner 30s timeout)
+      + `postprocessing.py` (35s parent kill, no separate inner 30s timeout)
+
+External public benchmark / official evaluator roots (set via environment variables):
+  - C1_OFFICIAL_EVAL_DIR : directory containing `bird_official_evaluation.py` and `spider_pkg/exec_eval.py`
+  - C1_BIRD_DEV_DIR      : directory containing `dev_20240627/dev.json` and `dev_20240627/dev_databases/`
+  - C1_SPIDER2_DIR       : path to `Spider2/spider2-lite`
+  - C1_EHRSQL_DIR        : path to `ehrsql-2024`
+  - C1_DATA_ROOT         : root directory resolving relative `data/...` paths in Exp 4/5 manifests
 
 Writes:
-  - `results/c1_official_sql_score_map.json`
-  - `results/c1_full_official_rescore_audit.json`
+  - Primary (`--keep-distinct true`):
+      `results/c1_official_sql_score_map.json`
+      `results/c1_full_official_rescore_audit.json`
+  - Sensitivity (`--keep-distinct false`):
+      `results/c1_sp1_keep_distinct_false_score_map.json`
+      `results/c1_sp1_keep_distinct_false_sensitivity.json` (when `spider1_test_unseen` scored)
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import multiprocessing as mp
@@ -33,47 +48,51 @@ ROOT = Path(__file__).resolve().parent.parent
 CACHE_DIR = ROOT / "cache"
 DATA_DIR = ROOT / "data"
 RESULTS_DIR = ROOT / "results"
-RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-
-OFFICIAL_DIR = Path(os.environ.get("C1_OFFICIAL_EVAL_DIR", str(ROOT.parent / "official_evaluators")))
-OLD_DIR = Path(os.environ.get("C1_HS_DML_DIR", str(ROOT / "external_dbs" / "bird")))
-E24_ROOT = Path(os.environ.get("C1_EHRSQL_DIR", str(ROOT / "external_dbs" / "ehrsql-2024")))
-
-sys.path.insert(0, str(OFFICIAL_DIR))
-sys.path.insert(0, str(OFFICIAL_DIR / "spider_pkg"))
-sys.path.insert(0, str(OLD_DIR))
-sys.path.insert(0, str(E24_ROOT / "scoring_program"))
-
-import bird_official_evaluation as bird_off  # noqa: E402
-import exec_eval as spider_off  # noqa: E402
-import scoring_utils as e24_score  # noqa: E402
-import spider2_hs_dml_experiment as sp_mod  # noqa: E402
-from run_wave3_preregistered_complexity_and_consensus import get_bird_db_bundle  # noqa: E402
-from run_strong_accept_locked_verification import build_mimic_iv_bundle, score_mimic_iv_pred  # noqa: E402
 
 
 def _sha256_file(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+    return hashlib.sha256(p.read_bytes()).hexdigest()[:16] if p.exists() else "missing"
 
 
-# Preload task metadata maps (100% read-only)
-_EVAL_STD = sp_mod.official_spider2_eval.load_jsonl_to_dict(str(sp_mod.GOLD_DIR / "spider2lite_eval.jsonl"))
-_META_DICT = sp_mod.official_spider2_eval.load_jsonl_to_dict(str(sp_mod.SPIDER2_DIR / "spider2-lite.jsonl"))
-_BIRD_DEV_ALL = {
-    f"bird_{r['question_id']}": r
-    for r in json.loads((OLD_DIR / "bird_dev_data/dev_20240627/dev.json").read_text(encoding="utf-8"))
-}
+def _key(dom: str, uid: str, sql: str) -> str:
+    return f"{dom}||{uid}||{hashlib.sha256(sql.encode('utf-8')).hexdigest()[:20]}"
 
-_EXP4_MAP = {t["uid"]: t for t in json.loads((DATA_DIR / "exp4_heldout_manifest.json").read_text(encoding="utf-8"))["tasks"]}
-_EXP5_MAP = {t["uid"]: t for t in json.loads((DATA_DIR / "exp5_natural_manifest.json").read_text(encoding="utf-8"))["tasks"]}
 
-_MIMIC_ANS: dict[str, str] = {}
-for _sp in ("train", "valid", "test"):
-    _ap = E24_ROOT / "data/mimic_iv" / _sp / "answer.json"
-    if _ap.exists():
-        for _k, _v in json.loads(_ap.read_text(encoding="utf-8")).items():
-            _MIMIC_ANS[_k] = "null" if str(_v).strip().lower() == "null" else e24_score.process_answer(_v)
-_MIMIC_DB = str(build_mimic_iv_bundle()["db_path"])
+def _resolve_manifest_db(rel_path: str, data_root: Path, sp2_dir: Path) -> str:
+    p = Path(rel_path)
+    if p.is_absolute() and p.exists():
+        return str(p)
+    candidates = [
+        data_root / rel_path,
+        sp2_dir.parent.parent / rel_path.replace("datasets/", "", 1),
+        sp2_dir / rel_path,
+        ROOT / rel_path,
+    ]
+    for c in candidates:
+        if c.exists():
+            return str(c)
+    raise FileNotFoundError(
+        f"Cannot resolve SQLite DB {rel_path!r}. Set C1_DATA_ROOT / C1_SPIDER2_DIR."
+    )
+
+
+# Runtime state populated in main() before forking workers
+_STATE: dict[str, Any] = {}
+
+
+def _score_mimic_iv_pred(pred_sql: str, gold_ans_str: str, db_path: str) -> int:
+    """Official EHRSQL-2024 exact evaluation (`scoring_utils.py` + `postprocessing.py`)."""
+    e24_score = _STATE["e24_score"]
+    e24_post = _STATE["e24_post"]
+    p_clean = (pred_sql or "").strip()
+    if (not p_clean) or p_clean.lower() in ("null", "unanswerable"):
+        pred_exec = "null"
+    else:
+        proc_q = e24_post.post_process_sql(p_clean)
+        _, pred_exec = e24_score.execute_sql_wrapper("q", proc_q, db_path, "pred")
+    if gold_ans_str == "null":
+        return int(pred_exec == "null")
+    return int(pred_exec == gold_ans_str)
 
 
 def _score_one_child(q_out: mp.Queue, dom: str, uid: str, sql: str) -> None:
@@ -84,50 +103,52 @@ def _score_one_child(q_out: mp.Queue, dom: str, uid: str, sql: str) -> None:
         return
     try:
         if dom == "bird":
-            r = _BIRD_DEV_ALL[uid]
-            dbp = str(get_bird_db_bundle(r["db_id"])["db_path"])
-            res = int(bird_off.execute_sql(s, r["SQL"], dbp))
+            r = _STATE["bird_dev_all"][uid]
+            dbp = str(_STATE["bird_dev_dbs"] / r["db_id"] / f"{r['db_id']}.sqlite")
+            res = int(_STATE["bird_off"].execute_sql(s, r["SQL"], dbp))
             q_out.put((res, "ok", round((time.monotonic() - t0) * 1000.0, 2)))
         elif dom == "bird_train_unseen":
-            t = _EXP5_MAP[uid]
-            res = int(bird_off.execute_sql(s, t["gold_sql"], t["db_path"]))
+            t = _STATE["exp5_map"][uid]
+            dbp = _resolve_manifest_db(t["db_path"], _STATE["data_root"], _STATE["sp2_dir"])
+            res = int(_STATE["bird_off"].execute_sql(s, t["gold_sql"], dbp))
             q_out.put((res, "ok", round((time.monotonic() - t0) * 1000.0, 2)))
         elif dom in ("spider1_test_unseen", "spider1_dev_unseen", "kaggledbqa_unseen"):
-            t = _EXP4_MAP[uid] if dom == "spider1_test_unseen" else _EXP5_MAP[uid]
+            t = _STATE["exp4_map"][uid] if dom == "spider1_test_unseen" else _STATE["exp5_map"][uid]
+            dbp = _resolve_manifest_db(t["db_path"], _STATE["data_root"], _STATE["sp2_dir"])
             res = int(
-                spider_off.eval_exec_match(
-                    db=t["db_path"],
+                _STATE["spider_off"].eval_exec_match(
+                    db=dbp,
                     p_str=s,
                     g_str=t["gold_sql"],
                     plug_value=False,
-                    keep_distinct=True,
+                    keep_distinct=bool(_STATE["keep_distinct"]),
                     progress_bar_for_each_datapoint=False,
                 )
             )
             q_out.put((res, "ok", round((time.monotonic() - t0) * 1000.0, 2)))
         elif dom in ("spider2", "spider2_unseen"):
-            inst_id = _EXP4_MAP[uid]["orig_id"] if dom == "spider2_unseen" else uid
+            inst_id = _STATE["exp4_map"][uid]["orig_id"] if dom == "spider2_unseen" else uid
             with tempfile.TemporaryDirectory() as td:
                 pdir = Path(td) / "pred"
                 pdir.mkdir()
                 (pdir / f"{inst_id}.sql").write_text(s, encoding="utf-8")
-                ev = sp_mod.official_spider2_eval.evaluate_single_sql_instance(
+                ev = _STATE["sp2_eval"].evaluate_single_sql_instance(
                     instance_id=inst_id,
-                    eval_standard_dict=_EVAL_STD,
-                    spider2sql_metadata=_META_DICT,
+                    eval_standard_dict=_STATE["sp2_eval_std"],
+                    spider2sql_metadata=_STATE["sp2_meta"],
                     pred_result_dir=str(pdir),
-                    gold_result_dir=str(sp_mod.GOLD_DIR / "exec_result"),
+                    gold_result_dir=str(_STATE["sp2_gold_dir"] / "exec_result"),
                     temp_dir=td,
                     result_csv_dir=None,
                     timeout=60,
-                    sqlite_base_dir=sp_mod.SQLITE_DB_DIR,
+                    sqlite_base_dir=str(_STATE["sp2_sqlite_dir"]),
                 )
                 sc = int(float(ev.get("score", 0)) > 0.5)
                 err = str(ev.get("error") or "ok")[:80]
                 q_out.put((sc, "ok" if sc == 1 else f"sp2:{err}", round((time.monotonic() - t0) * 1000.0, 2)))
         elif dom == "mimic":
             raw_id = uid.replace("mimic3_", "").replace("mimic_", "")
-            ok, _ = score_mimic_iv_pred(s, _MIMIC_ANS[raw_id], Path(_MIMIC_DB))
+            ok = _score_mimic_iv_pred(s, _STATE["mimic_ans"][raw_id], _STATE["mimic_db"])
             q_out.put((int(ok), "ok", round((time.monotonic() - t0) * 1000.0, 2)))
         else:
             q_out.put((0, f"unknown_dom:{dom}", round((time.monotonic() - t0) * 1000.0, 2)))
@@ -135,38 +156,117 @@ def _score_one_child(q_out: mp.Queue, dom: str, uid: str, sql: str) -> None:
         q_out.put((0, f"err:{type(exc).__name__}:{str(exc)[:60]}", round((time.monotonic() - t0) * 1000.0, 2)))
 
 
+def parse_args() -> argparse.Namespace:
+    ap = argparse.ArgumentParser(
+        description="Re-score cached SQL predictions with unmodified official comparison functions."
+    )
+    ap.add_argument(
+        "--keep-distinct",
+        choices=("true", "false"),
+        default="true",
+        help="Spider 1.0 / KaggleDBQA eval_exec_match keep_distinct flag (true=primary, false=CLI-default sensitivity).",
+    )
+    ap.add_argument(
+        "--domains",
+        default="",
+        help="Optional comma-separated domain subset (default: all domains across all 16 caches).",
+    )
+    ap.add_argument("--workers", type=int, default=14, help="Fork-isolated worker processes (default: 14).")
+    return ap.parse_args()
+
+
 def main() -> None:
+    args = parse_args()
+    keep_distinct = args.keep_distinct == "true"
+    dom_filter = {d.strip() for d in args.domains.split(",") if d.strip()}
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    official_dir = Path(os.environ.get("C1_OFFICIAL_EVAL_DIR", str(ROOT.parent / "official_evaluators")))
+    bird_dev_dir = Path(os.environ.get("C1_BIRD_DEV_DIR", str(ROOT / "external_dbs/bird_dev_data")))
+    sp2_dir = Path(os.environ.get("C1_SPIDER2_DIR", str(ROOT / "external_dbs/Spider2/spider2-lite")))
+    e24_root = Path(os.environ.get("C1_EHRSQL_DIR", str(ROOT / "external_dbs/ehrsql-2024")))
+    data_root = Path(os.environ.get("C1_DATA_ROOT", str(ROOT)))
+
+    for p in (official_dir, official_dir / "spider_pkg", sp2_dir / "evaluation_suite", e24_root / "scoring_program", e24_root / "utils"):
+        if str(p) not in sys.path:
+            sys.path.insert(0, str(p))
+
+    import bird_official_evaluation as bird_off  # type: ignore
+    import exec_eval as spider_off  # type: ignore
+    import postprocessing as e24_post  # type: ignore
+    import scoring_utils as e24_score  # type: ignore
+    import evaluate as sp2_eval  # type: ignore
+
+    sp2_gold_dir = sp2_dir / "evaluation_suite" / "gold"
+    mimic_ans: dict[str, str] = {}
+    for sp in ("train", "valid", "test"):
+        ap_f = e24_root / "data/mimic_iv" / sp / "answer.json"
+        if ap_f.exists():
+            for k, v in json.loads(ap_f.read_text(encoding="utf-8")).items():
+                mimic_ans[k] = "null" if str(v).strip().lower() == "null" else e24_score.process_answer(v)
+
+    _STATE.update(
+        {
+            "keep_distinct": keep_distinct,
+            "data_root": data_root,
+            "sp2_dir": sp2_dir,
+            "sp2_gold_dir": sp2_gold_dir,
+            "sp2_sqlite_dir": sp2_dir / "resource/databases/spider2-localdb",
+            "bird_off": bird_off,
+            "spider_off": spider_off,
+            "e24_score": e24_score,
+            "e24_post": e24_post,
+            "sp2_eval": sp2_eval,
+            "sp2_eval_std": sp2_eval.load_jsonl_to_dict(str(sp2_gold_dir / "spider2lite_eval.jsonl")),
+            "sp2_meta": sp2_eval.load_jsonl_to_dict(str(sp2_dir / "spider2-lite.jsonl")),
+            "bird_dev_dbs": bird_dev_dir / "dev_20240627/dev_databases",
+            "bird_dev_all": {
+                f"bird_{r['question_id']}": r
+                for r in json.loads((bird_dev_dir / "dev_20240627/dev.json").read_text(encoding="utf-8"))
+            },
+            "exp4_map": {
+                t["uid"]: t
+                for t in json.loads((DATA_DIR / "exp4_heldout_manifest.json").read_text(encoding="utf-8"))["tasks"]
+            },
+            "exp5_map": {
+                t["uid"]: t
+                for t in json.loads((DATA_DIR / "exp5_natural_manifest.json").read_text(encoding="utf-8"))["tasks"]
+            },
+            "mimic_ans": mimic_ans,
+            "mimic_db": str(e24_root / "data/mimic_iv/mimic_iv.sqlite"),
+        }
+    )
+
     t_start = time.monotonic()
-    # Collect ALL unique (dom, uid, sql) across all 16 JSONL caches (both final_sql AND rep1_sql!)
     unique_items: set[tuple[str, str, str]] = set()
     file_rows: dict[str, list[dict[str, Any]]] = {}
     for p in sorted(CACHE_DIR.glob("*.jsonl")):
-        rows = [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+        rows = [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
         file_rows[p.name] = rows
         for r in rows:
             dom = str(r.get("domain") or "")
             uid = str(r.get("uid") or "")
+            if dom_filter and dom not in dom_filter:
+                continue
             for col in ("final_sql", "rep1_sql", "fallback_sql", "raw_final_sql", "k0_sql"):
                 s = (r.get(col) or "").strip()
                 if dom and uid and s:
                     unique_items.add((dom, uid, s))
 
     items = sorted(unique_items)
-    print(f"[RESCORE] Total unique (dom, uid, sql) to evaluate with unmodified official evaluators: {len(items)}", flush=True)
+    print(
+        f"[RESCORE] unique triples={len(items)}, keep_distinct={keep_distinct}, workers={args.workers}",
+        flush=True,
+    )
 
-    # Fork-safe bounded-concurrency worker loop (hard SIGKILL at 65s for spider2/spider1, 35s for bird/mimic)
     ctx = mp.get_context("fork")
-    workers = 14
     score_map: dict[str, dict[str, Any]] = {}
     idx = 0
     active: list[tuple[tuple[str, str, str], Any, Any, float, float]] = []
     done = 0
 
-    def _key(dom: str, uid: str, sql: str) -> str:
-        return f"{dom}||{uid}||{hashlib.sha256(sql.encode('utf-8')).hexdigest()[:20]}"
-
     while idx < len(items) or active:
-        while idx < len(items) and len(active) < workers:
+        while idx < len(items) and len(active) < args.workers:
             dom, uid, sql = items[idx]
             idx += 1
             lim = 65.0 if dom in ("spider2", "spider2_unseen", "spider1_test_unseen", "spider1_dev_unseen", "kaggledbqa_unseen") else 35.0
@@ -198,10 +298,14 @@ def main() -> None:
         if active:
             time.sleep(0.015)
 
-    # Save exact score map
+    if not keep_distinct:
+        out_map = RESULTS_DIR / "c1_sp1_keep_distinct_false_score_map.json"
+        out_map.write_text(json.dumps(score_map), encoding="utf-8")
+        print(f"[DONE] Saved CLI-default keep_distinct=False score map -> {out_map} ({len(score_map)} entries)", flush=True)
+        return
+
     (RESULTS_DIR / "c1_official_sql_score_map.json").write_text(json.dumps(score_map), encoding="utf-8")
 
-    # Audit every file & domain (comparing cached score vs official score on final_sql AND checking rep1_sql!)
     summary: dict[str, Any] = {}
     codex_counterexamples: list[dict[str, Any]] = []
     tot_diffs = 0
@@ -210,6 +314,8 @@ def main() -> None:
         for r in rows:
             dom = str(r.get("domain") or "")
             uid = str(r.get("uid") or "")
+            if dom_filter and dom not in dom_filter:
+                continue
             old_sc = int(r.get("score", 0))
             fsql = (r.get("final_sql") or "").strip()
             off_rec = score_map.get(_key(dom, uid, fsql), {"score": 0, "status": "empty_sql", "ms": 0.0}) if fsql else {"score": 0, "status": "empty_sql", "ms": 0.0}
@@ -237,10 +343,10 @@ def main() -> None:
 
     audit = {
         "evaluators": {
-            "bird": f"AlibabaResearch/DAMO-ConvAI@dec31ae3 (sha256:{_sha256_file(OFFICIAL_DIR / 'bird_official_evaluation.py')}; bare execute_sql, 35s parent kill)",
-            "spider_and_kaggledbqa": f"taoyds/test-suite-sql-eval@14784c3546 (sha256:{_sha256_file(OFFICIAL_DIR / 'spider_pkg/exec_eval.py')}; nominal 60s helper, 65s parent kill)",
+            "bird": f"AlibabaResearch/DAMO-ConvAI@dec31ae3 (sha256:{_sha256_file(official_dir / 'bird_official_evaluation.py')}; bare execute_sql, 35s parent kill)",
+            "spider_and_kaggledbqa": f"taoyds/test-suite-sql-eval@14784c3546 (sha256:{_sha256_file(official_dir / 'spider_pkg/exec_eval.py')}; nominal 60s helper, 65s parent kill)",
             "spider2_lite": "official evaluate_single_sql_instance (single-exec, 65s parent kill, zero 12s pre-exec cut)",
-            "ehrsql_mimic": "ehrsql-2024/scoring_program/scoring_utils.py via project adapter (35s parent kill, no inner 30s timeout)",
+            "ehrsql_mimic": "ehrsql-2024/scoring_program/scoring_utils.py + postprocessing.py (35s parent kill, no inner 30s timeout)",
         },
         "n_unique_sqls_scored": len(items),
         "wall_sec": round(time.monotonic() - t_start, 2),
@@ -250,7 +356,6 @@ def main() -> None:
     }
     (RESULTS_DIR / "c1_full_official_rescore_audit.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
     print(f"[DONE] Rescored {len(items)} unique SQLs in {audit['wall_sec']}s! total_diffs={tot_diffs}", flush=True)
-    print("Codex local062/local035 check:", json.dumps(codex_counterexamples, indent=2), flush=True)
 
 
 if __name__ == "__main__":
